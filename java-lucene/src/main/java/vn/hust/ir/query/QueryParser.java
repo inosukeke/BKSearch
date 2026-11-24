@@ -31,8 +31,13 @@ public class QueryParser {
     public static final String CONTENT_FIELD = "content_seg";
     /** Anchor text của liên kết đến (S3.1) — tín hiệu mô tả trang từ bên ngoài. Rỗng → vô hại. */
     public static final String ANCHOR_FIELD = "anchor_text_seg";
-    public static final double TITLE_BOOST = 2.0;
+    /** Title boost (Ôreka/Tađa ~4×). Env {@code TITLE_BOOST}, mặc định 4.0. */
+    public static final double TITLE_BOOST = envDouble("TITLE_BOOST", 4.0);
     public static final double ANCHOR_BOOST = 1.5;
+    /** Bật adjacent match_phrase should (Ôreka). Env {@code QUERY_ADJ_PHRASE}=0 để tắt. */
+    public static final boolean ADJ_PHRASE = envFlag("QUERY_ADJ_PHRASE", true);
+    /** Bật bigram underscore should (Hoa tiêu). Env {@code QUERY_BIGRAM_SHOULD}=0 để tắt. */
+    public static final boolean BIGRAM_SHOULD = envFlag("QUERY_BIGRAM_SHOULD", true);
 
     private final Segmenter analyzer;
     private final ObjectMapper mapper;
@@ -40,6 +45,22 @@ public class QueryParser {
     public QueryParser(Segmenter analyzer, ObjectMapper mapper) {
         this.analyzer = analyzer;
         this.mapper = mapper;
+    }
+
+    private static double envDouble(String key, double def) {
+        String v = System.getenv(key);
+        if (v == null || v.isBlank()) return def;
+        try {
+            return Double.parseDouble(v.trim());
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    private static boolean envFlag(String key, boolean def) {
+        String v = System.getenv(key);
+        if (v == null || v.isBlank()) return def;
+        return !(v.equals("0") || v.equalsIgnoreCase("false") || v.equalsIgnoreCase("off"));
     }
 
     /** Có dùng cú pháp nâng cao (cụm/Boolean/ngoặc) không? */
@@ -95,7 +116,73 @@ public class QueryParser {
         should.add(multiMatch(segmented, operator));     // có dấu (tách từ)
         should.add(foldMatch(raw, operator));            // không dấu (bỏ dấu, theo từng từ)
         should.add(foldPhrase(raw));                     // BOOST cụm liền nhau (bỏ dấu) → "giảng viên" lên top
+        // Ôreka: phrase liền kề trên token đã tách; Hoa tiêu: bigram underscore nhẹ
+        if (ADJ_PHRASE) {
+            ObjectNode adj = adjacentPhrases(segmented);
+            if (adj != null) should.add(adj);
+        }
+        if (BIGRAM_SHOULD) {
+            ObjectNode bg = bigramShould(segmented);
+            if (bg != null) should.add(bg);
+        }
         bool.put("minimum_should_match", 1);
+        return q;
+    }
+
+    /**
+     * Với token tách từ {@code t1 t2 ... tn}, thêm {@code match_phrase} cho mỗi cặp liền kề
+     * trên title_seg (boost cao) và content_seg (boost thấp) — kiểu Ôreka.
+     */
+    ObjectNode adjacentPhrases(String segmented) {
+        String[] toks = splitTokens(segmented);
+        if (toks.length < 2) return null;
+        ObjectNode q = mapper.createObjectNode();
+        ObjectNode bool = q.putObject("bool");
+        ArrayNode should = bool.putArray("should");
+        for (int i = 0; i < toks.length - 1; i++) {
+            String pair = toks[i] + " " + toks[i + 1];
+            should.add(matchPhraseBoost(TITLE_FIELD, pair, 0, 2.5));
+            should.add(matchPhraseBoost(CONTENT_FIELD, pair, 0, 1.2));
+        }
+        bool.put("minimum_should_match", 1);
+        return q;
+    }
+
+    /**
+     * Bigram underscore {@code ti_ti+1} khi cả hai token chưa phải compound — giúp khớp
+     * field *_seg khi ingest đã ghép từ (Hoa tiêu ~1.35×).
+     */
+    ObjectNode bigramShould(String segmented) {
+        String[] toks = splitTokens(segmented);
+        if (toks.length < 2) return null;
+        ObjectNode q = mapper.createObjectNode();
+        ObjectNode bool = q.putObject("bool");
+        ArrayNode should = bool.putArray("should");
+        int n = 0;
+        for (int i = 0; i < toks.length - 1; i++) {
+            if (toks[i].contains("_") || toks[i + 1].contains("_")) continue;
+            String bigram = toks[i] + "_" + toks[i + 1];
+            should.add(matchTermBoost(TITLE_FIELD, bigram, 1.35));
+            should.add(matchTermBoost(CONTENT_FIELD, bigram, 1.1));
+            n++;
+        }
+        if (n == 0) return null;
+        bool.put("minimum_should_match", 1);
+        return q;
+    }
+
+    private static String[] splitTokens(String segmented) {
+        if (segmented == null || segmented.isBlank()) return new String[0];
+        return segmented.trim().split("\\s+");
+    }
+
+    private ObjectNode matchTermBoost(String field, String term, double boost) {
+        ObjectNode q = mapper.createObjectNode();
+        ObjectNode match = q.putObject("match");
+        ObjectNode body = match.putObject(field);
+        body.put("query", term);
+        body.put("operator", "and");
+        body.put("boost", boost);
         return q;
     }
 
@@ -131,6 +218,7 @@ public class QueryParser {
         body.put("query", raw);
         body.put("type", "best_fields");
         body.put("operator", operator);
+        body.put("tie_breaker", 0.3);
         ArrayNode fields = body.putArray("fields");
         fields.add("title^1.5");
         fields.add("content");
@@ -150,11 +238,18 @@ public class QueryParser {
         body.put("query", segmented);
         body.put("type", "best_fields");
         body.put("operator", operator);
+        // tie_breaker: cộng điểm field phụ (~0.3) thay vì chỉ lấy max (dis_max thuần).
+        body.put("tie_breaker", 0.3);
         ArrayNode fields = body.putArray("fields");
-        fields.add(TITLE_FIELD + "^" + (int) TITLE_BOOST);
+        fields.add(TITLE_FIELD + "^" + formatBoost(TITLE_BOOST));
         fields.add(CONTENT_FIELD);
-        fields.add(ANCHOR_FIELD + "^" + ANCHOR_BOOST);   // S3.1 anchor text (rỗng → không ảnh hưởng)
+        fields.add(ANCHOR_FIELD + "^" + formatBoost(ANCHOR_BOOST));
         return mm;
+    }
+
+    static String formatBoost(double boost) {
+        if (Math.rint(boost) == boost) return Integer.toString((int) boost);
+        return Double.toString(boost);
     }
 
     /**

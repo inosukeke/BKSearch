@@ -49,6 +49,9 @@ public class SearchEngine {
 
     public static final String EMBEDDING_FIELD = "embedding";
 
+    /** True nếu đã cấu hình EmbeddingClient (EMBED_URL). */
+    public boolean hasEmbedding() { return embed != null; }
+
     /**
      * Mặc định số ứng viên được rerank (S2.5/F2). Hạ từ 50→30 vì đo p95 local trên CPU:
      * top_k=50 (cross-encoder không truncate) → p95 ~10s (VƯỢT ngưỡng 800ms);
@@ -181,8 +184,9 @@ public class SearchEngine {
         SOURCE_FIELDS.forEach(src::add);
         // Highlight trên field đã tách từ; hiển thị sẽ thay '_' → ' '.
         ObjectNode hl = body.putObject("highlight");
-        hl.put("fragment_size", 180);
-        hl.put("number_of_fragments", 1);
+        hl.put("fragment_size", 160);
+        hl.put("number_of_fragments", 2);
+        hl.put("require_field_match", false);
         ArrayNode pre = hl.putArray("pre_tags"); pre.add("<em>");
         ArrayNode post = hl.putArray("post_tags"); post.add("</em>");
         ObjectNode fields = hl.putObject("fields");
@@ -460,33 +464,47 @@ public class SearchEngine {
         return new CandPool(cands, -1);
     }
 
-    /** Hybrid: hợp nhất danh sách BM25 + vector bằng RRF (S2.4). */
+    /**
+     * Hybrid: hợp nhất danh sách từ khóa tốt nhất (VSM) + vector bằng RRF (S2.4).
+     * Dùng VSM thay BM25 vì eval HUST: VSM ≥ BM25 — fuse lexical yếu hơn chỉ kéo hybrid xuống.
+     * Override: {@code HYBRID_KEYWORD_RANKER=bm25|vsm|lm}.
+     */
     private CandPool hybridCandidates(String rawQuery, int pool) throws Exception {
-        // BM25 trên index gốc.
-        JsonNode bmRes = os.search(baseIndex, buildRequest(rawQuery, 0, pool));
-        List<Cand> bm = mapCands(bmRes.path("hits").path("hits"));
-        long bmMatched = bmRes.path("hits").path("total").path("value").asLong(bm.size());
-        // Vector trên index gốc.
+        Ranker kw = hybridKeywordRanker();
+        String kwIndex = kw.indexName(baseIndex);
+        JsonNode kwRes = os.search(kwIndex, buildRequest(rawQuery, 0, pool));
+        List<Cand> kwHits = mapCands(kwRes.path("hits").path("hits"));
+        long kwMatched = kwRes.path("hits").path("total").path("value").asLong(kwHits.size());
         List<Cand> vec = vectorCandidates(rawQuery, pool).cands;
 
-        // Gộp nguồn theo url để lấy lại _source.
         Map<String, Cand> byUrl = new LinkedHashMap<>();
-        for (Cand c : bm) byUrl.putIfAbsent(c.url, c);
+        for (Cand c : kwHits) byUrl.putIfAbsent(c.url, c);
         for (Cand c : vec) byUrl.putIfAbsent(c.url, c);
 
-        List<List<String>> rankedLists = List.of(urls(bm), urls(vec));
+        List<List<String>> rankedLists = List.of(urls(kwHits), urls(vec));
         LinkedHashMap<String, Double> fused = RrfFusion.fuse(rankedLists, rrfK);
 
         List<Cand> out = new ArrayList<>(fused.size());
         for (var e : fused.entrySet()) {
             Cand base = byUrl.get(e.getKey());
             if (base == null) continue;
-            base.hit.score = e.getValue();   // điểm RRF
-            base.hit.score_type = "rrf";     // F5: thang RRF, không so trực tiếp với bm25/cosine
+            base.hit.score = e.getValue();
+            base.hit.score_type = "rrf";
             out.add(base);
         }
-        // total_matched = tổng khớp thực của nhánh BM25 nền (ước lượng độ phủ corpus).
-        return new CandPool(out, bmMatched);
+        return new CandPool(out, kwMatched);
+    }
+
+    private static Ranker hybridKeywordRanker() {
+        String v = System.getenv("HYBRID_KEYWORD_RANKER");
+        if (v == null || v.isBlank()) return Ranker.VSM;
+        try {
+            Ranker r = Ranker.fromParam(v.trim());
+            if (r.usesEmbedding()) return Ranker.VSM;
+            return r;
+        } catch (IllegalArgumentException e) {
+            return Ranker.VSM;
+        }
     }
 
     private static List<String> urls(List<Cand> cs) {
@@ -591,14 +609,28 @@ public class SearchEngine {
         return joined.length() > 2000 ? joined.substring(0, 2000) : joined;
     }
 
-    /** Ưu tiên fragment highlight (thay '_'→' '); nếu không có thì cắt đầu content. */
+    /**
+     * Snippet đa fragment: gom highlight title + content (Hoa tiêu-style), thay '_'→' '.
+     * Không có highlight → cắt đầu content.
+     */
     private String extractSnippet(JsonNode hit, String content) {
-        JsonNode hl = hit.path("highlight").path(QueryParser.CONTENT_FIELD);
-        if (hl.isArray() && !hl.isEmpty()) {
-            return deSegment(hl.get(0).asText(""));
+        java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+        collectHighlight(hit.path("highlight").path(QueryParser.TITLE_FIELD), parts);
+        collectHighlight(hit.path("highlight").path(QueryParser.CONTENT_FIELD), parts);
+        if (!parts.isEmpty()) {
+            String joined = String.join(" … ", parts);
+            return joined.length() > 280 ? joined.substring(0, 280) + "…" : joined;
         }
         if (content.length() > 180) return content.substring(0, 180) + "…";
         return content;
+    }
+
+    private void collectHighlight(JsonNode fragments, java.util.List<String> out) {
+        if (!fragments.isArray()) return;
+        for (JsonNode f : fragments) {
+            String t = deSegment(f.asText("")).trim();
+            if (!t.isEmpty()) out.add(t);
+        }
     }
 
     /** "đại_học" → "đại học" (giữ nguyên thẻ <em>). */

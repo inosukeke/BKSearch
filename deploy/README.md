@@ -22,6 +22,13 @@ curl http://localhost:9200/_cluster/health   # OpenSearch
 # Index OpenSearch `documents` (BM25 + *_seg tách từ + embedding knn_vector 768, idempotent)
 bash opensearch/apply-mapping.sh
 
+# Nếu mapping đổi (thêm field keyword như category/dup_group) mà index CŨ đã tồn tại:
+# script idempotent sẽ BỎ QUA → field bị dynamic-map sai. Cần XÓA rồi tạo lại:
+#   curl -X DELETE http://localhost:9200/documents
+#   bash opensearch/apply-mapping.sh
+#   bash opensearch/create-ranker-indices.sh
+# hoặc truyền --recreate nếu script hỗ trợ (xem apply-mapping.sh).
+
 # Schema PostgreSQL (documents/files/crawl_log). Tự chạy khi volume còn trống;
 # volume đã có dữ liệu thì áp thủ công:
 docker exec -i bksearch-postgres psql -U bksearch -d bksearch < postgres/schema.sql

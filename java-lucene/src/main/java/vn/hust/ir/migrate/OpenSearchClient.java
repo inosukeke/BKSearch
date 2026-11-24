@@ -61,6 +61,7 @@ public class OpenSearchClient {
      */
     public JsonNode search(String index, JsonNode body) throws Exception {
         HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/" + index + "/_search"))
+                .timeout(Duration.ofSeconds(30))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body), StandardCharsets.UTF_8))
                 .build();

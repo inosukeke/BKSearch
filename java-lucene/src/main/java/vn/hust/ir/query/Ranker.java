@@ -20,7 +20,7 @@ package vn.hust.ir.query;
  */
 public enum Ranker {
 
-    /** Okapi BM25 — mặc định. */
+    /** Okapi BM25. */
     BM25("bm25", "", "BM25", false),
     /** Vector Space Model (tf-idf cosine) — Lucene {@code ClassicSimilarity}. */
     VSM("vsm", "_vsm", "ClassicSimilarity(tf-idf)", false),
@@ -28,8 +28,8 @@ public enum Ranker {
     LM("lm", "_lm", "LMDirichlet", false),
     /** Tìm theo vector ngữ nghĩa (k-NN HNSW) trên field {@code embedding} (S2.3). */
     VECTOR("vector", "", "kNN(cosine)", true),
-    /** Hợp nhất BM25 + vector bằng RRF (S2.4). Dùng index gốc (có cả text & embedding). */
-    HYBRID("hybrid", "", "Hybrid(BM25+vector, RRF)", true);
+    /** Hợp nhất VSM (mặc định) + vector bằng RRF (S2.4). Keyword leg cấu hình qua HYBRID_KEYWORD_RANKER. */
+    HYBRID("hybrid", "", "Hybrid(VSM+vector, RRF)", true);
 
     private final String param;
     private final String indexSuffix;
@@ -50,11 +50,12 @@ public enum Ranker {
     public boolean usesEmbedding() { return usesEmbedding; }
 
     /**
-     * Ánh xạ tham số người dùng → Ranker. Rỗng/null → BM25 (mặc định).
+     * Ánh xạ tham số người dùng → Ranker. Rỗng/null → VSM (mặc định demo BTL;
+     * trên corpus HUST eval VSM ≥ BM25 — xem docs/BAO_CAO.md).
      * @throws IllegalArgumentException nếu giá trị không hợp lệ (tầng REST → 400).
      */
     public static Ranker fromParam(String p) {
-        if (p == null || p.isBlank()) return BM25;
+        if (p == null || p.isBlank()) return VSM;
         String v = p.trim().toLowerCase();
         for (Ranker r : values()) if (r.param.equals(v)) return r;
         throw new IllegalArgumentException("ranker không hợp lệ: '" + p

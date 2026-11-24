@@ -40,6 +40,8 @@ public class App {
             case "serve"    -> serve(args);
             case "serve-api"-> serveApi(args);
             case "schedule" -> schedule(args);
+            case "import-news" -> importNews(args);
+            case "ingest-files" -> ingestFiles(args);
             case "migrate"  -> migrate(args);
             case "pagerank" -> pagerank(args);
             case "dedupe"   -> dedupe(args);
@@ -60,35 +62,61 @@ public class App {
     private static void crawl(String[] a) throws Exception {
         int maxPages = arg(a, 1, 200);
         int maxDepth = arg(a, 2, 2);
-        System.out.printf("Bắt đầu crawl (maxPages=%d, maxDepth=%d)...%n", maxPages, maxDepth);
+        List<String> seeds = vn.hust.ir.crawler.SeedLoader.load();
+        System.out.printf("Bắt đầu crawl (maxPages=%d, maxDepth=%d, seeds=%d)...%n",
+                maxPages, maxDepth, seeds.size());
         try (Db db = new Db(DB_PATH)) {
-            new HustCrawler(db).crawl(List.of("https://hust.edu.vn/"), maxPages, maxDepth);
+            new HustCrawler(db).crawl(seeds, maxPages, maxDepth);
             System.out.println("Tổng trong DB: " + db.countDocuments()
                     + " bài, " + db.countFiles() + " URL tài liệu.");
+            db.printSubdomainStats(20);
         }
     }
 
     /**
      * S4.1: crawl đa luồng kiểu Mercator (frontier 2 lớp + lịch sự theo host).
      * Cú pháp: {@code crawl-mt [maxPages] [maxDepth]}. Env: {@code CRAWL_THREADS}
-     * (mặc định 4), {@code CRAWL_DELAY_MS} (mặc định 1000 — giãn cách/host).
+     * (mặc định 4), {@code CRAWL_DELAY_MS} (mặc định 1000 — giãn cách/host),
+     * {@code CRAWL_MAX_PER_HOST} (trần mềm mỗi host, mặc định 180), {@code CRAWL_SEEDS}.
      */
     private static void crawlMt(String[] a) throws Exception {
         int maxPages = arg(a, 1, 1000);
         int maxDepth = arg(a, 2, 3);
         int threads = parseEnvInt("CRAWL_THREADS", 4);
         long delay = parseEnvInt("CRAWL_DELAY_MS", 1000);
+        int maxPerHost = parseEnvInt("CRAWL_MAX_PER_HOST", 180);
         String fetcherMode = vn.hust.ir.crawler.Fetchers.modeFromEnv();
-        System.out.printf("Crawl Mercator (maxPages=%d, maxDepth=%d, threads=%d, delay=%dms, fetcher=%s)...%n",
-                maxPages, maxDepth, threads, delay, fetcherMode);
+        List<String> seeds = vn.hust.ir.crawler.SeedLoader.load();
+        System.out.printf("Crawl Mercator (maxPages=%d, maxDepth=%d, threads=%d, delay=%dms, maxPerHost=%d, fetcher=%s, seeds=%d)...%n",
+                maxPages, maxDepth, threads, delay, maxPerHost, fetcherMode, seeds.size());
         vn.hust.ir.crawler.PageFetcher fetcher = vn.hust.ir.crawler.Fetchers.fromEnv();
         try (Db db = new Db(DB_PATH)) {
             MercatorCrawler.withFetcher(db, fetcher, delay, threads)
-                    .crawl(List.of("https://hust.edu.vn/"), maxPages, maxDepth);
+                    .crawl(seeds, maxPages, maxDepth, maxPerHost);
             System.out.println("Tổng trong DB: " + db.countDocuments()
                     + " bài, " + db.countFiles() + " URL tài liệu, " + db.countLinks() + " cạnh link.");
+            db.printSubdomainStats(30);
         } finally {
             if (fetcher instanceof AutoCloseable c) { try { c.close(); } catch (Exception ignore) {} }
+        }
+    }
+
+    /**
+     * Nhập bộ hust-news-v1 (zip hoặc JSON) vào SQLite. Không crawl.
+     * Cú pháp: {@code import-news [đường-dẫn]} — mặc định {@code data/hust-news/hust-news-v1.zip}.
+     */
+    private static void importNews(String[] a) throws Exception {
+        String path = a.length > 1 ? a[1] : "data/hust-news/hust-news-v1.zip";
+        Path file = Path.of(path);
+        System.out.println("Nhập corpus: " + file.toAbsolutePath());
+        try (Db db = new Db(DB_PATH)) {
+            var sum = new vn.hust.ir.ingest.NewsCorpusImporter().importCorpus(file, db);
+            System.out.printf(
+                    "Đọc %d bài | mới=%d cập_nhật=%d không_đổi=%d bỏ_qua=%d | cạnh hust.edu.vn mới=%d%n",
+                    sum.seen(), sum.inserted(), sum.updated(), sum.unchanged(), sum.skipped(), sum.links());
+            System.out.println("Tổng trong DB: " + db.countDocuments()
+                    + " bài, " + db.countLinks() + " cạnh link.");
+            System.out.println("Tiếp theo: index 0    rồi    serve 8080");
         }
     }
 
@@ -158,7 +186,22 @@ public class App {
     private static void schedule(String[] a) {
         int minutes = arg(a, 1, 60);
         int maxPages = arg(a, 2, 100);
-        new PeriodicRunner(DB_PATH, INDEX_DIR, maxPages, 2).start(minutes);
+        int fileLimit = parseEnvInt("SCHEDULE_FILE_LIMIT", 50);
+        String osUrl = System.getenv().getOrDefault("OPENSEARCH_URL", "http://localhost:9200");
+        new PeriodicRunner(DB_PATH, maxPages, 2, fileLimit, osUrl).start(minutes);
+    }
+
+    /**
+     * Bóc Tika từ bảng files → upsert documents (rồi migrate sang OpenSearch).
+     * Cú pháp: {@code ingest-files [limit]} — mặc định 200; 0 = tất cả.
+     */
+    private static void ingestFiles(String[] a) throws Exception {
+        int limit = arg(a, 1, 200);
+        try (Db db = new Db(DB_PATH)) {
+            System.out.println("files trong DB = " + db.countFiles());
+            new vn.hust.ir.ingest.FileIngester().ingest(db, limit);
+            System.out.println("documents sau Tika = " + db.countDocuments());
+        }
     }
 
     /** migrate [osUrl] [batchSize] [--no-pg] [--embed] — di trú SQLite → OpenSearch (+Postgres, +vector). */
@@ -296,14 +339,16 @@ public class App {
             HUST Search (Java + Lucene + Tika)
             Cách dùng: java -jar hust-search.jar <lệnh>
               initdb                       tạo SQLite + bảng documents/files
+              import-news [zip|json]      nhập bộ hust-news-v1 vào SQLite (mặc định data/hust-news/hust-news-v1.zip)
               crawl  [maxPages] [maxDepth] thu thập dữ liệu BFS 1 luồng (mặc định 200, 2)
-              crawl-mt [maxPages] [maxDepth] crawl đa luồng Mercator (S4.1; env CRAWL_THREADS/CRAWL_DELAY_MS;
-                                           CRAWL_FETCHER=jsoup|selenium|auto cho trang JS)
+              crawl-mt [maxPages] [maxDepth] crawl đa luồng Mercator (seeds: data/seeds.txt / CRAWL_SEEDS;
+                                           env CRAWL_THREADS, CRAWL_DELAY_MS, CRAWL_MAX_PER_HOST, CRAWL_FETCHER)
+              ingest-files [limit]         Tika bóc PDF/DOC từ bảng files → documents (mặc định 200)
               index  [maxFiles]            đánh chỉ mục Lucene (0=chỉ HTML)
               search <từ khóa...>          tìm kiếm ở dòng lệnh
               serve  [port]                mở web UI Lucene cũ (mặc định 8080)
               serve-api [port] [osUrl] [index]  Query Service Javalin (S1.1, mặc định 7070)
-              schedule [phút] [maxPages]   chạy định kỳ (mặc định 60 phút)
+              schedule [phút] [maxPages]   định kỳ: crawl(seeds)→ingest-files→migrate OS (OPENSEARCH_URL)
               migrate [osUrl] [batch]      di trú SQLite → OpenSearch (+Postgres); --no-pg bỏ Postgres; --embed sinh vector (EMBED_URL)
               pagerank [osUrl]             tính PageRank + anchor text → cập nhật pagerank/anchor vào index (S3.1)
               dedupe [osUrl]               phát hiện near-duplicate (MinHash/LSH) → ghi dup_group (S3.2)

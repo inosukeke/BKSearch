@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Moon, Sun, Loader2, Lightbulb } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,14 +12,35 @@ import type { Filters, Ranker, SearchHit, SearchResponse } from "@/types";
 
 const PAGE_SIZE = 10;
 const EXAMPLES = ["tuyển sinh", "học bổng", "lịch thi", "chương trình đào tạo", "nghiên cứu khoa học"];
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === "1";
 
 type Status = "idle" | "loading" | "loadingmore" | "ready" | "error";
 
+function readUrlState(): { q: string; ranker: Ranker; rerank: boolean } {
+  const sp = new URLSearchParams(window.location.search);
+  const q = (sp.get("q") ?? "").trim();
+  const r = (sp.get("ranker") ?? "vsm").toLowerCase();
+  const ranker = (["vsm", "bm25", "lm", "vector", "hybrid"].includes(r) ? r : "vsm") as Ranker;
+  const rerank = sp.get("rerank") === "1";
+  return { q, ranker, rerank };
+}
+
+function writeUrlState(q: string, ranker: Ranker, rerank: boolean) {
+  const sp = new URLSearchParams();
+  if (q) sp.set("q", q);
+  if (ranker !== "vsm") sp.set("ranker", ranker);
+  if (rerank) sp.set("rerank", "1");
+  const next = sp.toString();
+  const url = next ? `?${next}` : window.location.pathname;
+  window.history.replaceState(null, "", url);
+}
+
 export default function App() {
   const { theme, toggle } = useTheme();
-  const [input, setInput] = useState("");
-  const [ranker, setRanker] = useState<Ranker>("bm25");
-  const [rerank, setRerank] = useState(false);
+  const initial = readUrlState();
+  const [input, setInput] = useState(initial.q);
+  const [ranker, setRanker] = useState<Ranker>(initial.ranker);
+  const [rerank, setRerank] = useState(initial.rerank);
   const [filters, setFilters] = useState<Filters>({});
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Status>("idle");
@@ -27,18 +48,34 @@ export default function App() {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
+  const bootRef = useRef(false);
 
   const run = useCallback(
     async (q: string, p: number, f: Filters, r: Ranker, rr: boolean, append: boolean) => {
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
       setStatus(append ? "loadingmore" : "loading");
       setError("");
+      writeUrlState(q, r, rr);
       try {
-        const res = await search({ q, page: p, size: PAGE_SIZE, ranker: r, rerank: rr, filters: f });
+        const res = await search({
+          q,
+          page: p,
+          size: PAGE_SIZE,
+          ranker: r,
+          rerank: rr,
+          filters: f,
+          signal: ac.signal,
+        });
+        if (ac.signal.aborted) return;
         setResp(res);
         setPage(res.page ?? p);
         setHits((prev) => (append ? [...prev, ...(res.results ?? [])] : res.results ?? []));
         setStatus("ready");
       } catch (e) {
+        if (ac.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) return;
         const msg =
           e instanceof ApiError
             ? e.status === 400
@@ -64,6 +101,16 @@ export default function App() {
     [input, ranker, rerank, run]
   );
 
+  useEffect(() => {
+    if (bootRef.current) return;
+    bootRef.current = true;
+    if (initial.q) {
+      setQuery(initial.q);
+      run(initial.q, 1, {}, initial.ranker, initial.rerank, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const onRanker = (r: Ranker) => {
     setRanker(r);
     if (query) run(query, 1, filters, r, rerank, false);
@@ -79,52 +126,78 @@ export default function App() {
     setFilters(next);
     if (query) run(query, 1, next, ranker, rerank, false);
   };
+  const clearFilters = () => {
+    setFilters({});
+    if (query) run(query, 1, {}, ranker, rerank, false);
+  };
   const loadMore = () => query && run(query, page + 1, filters, ranker, rerank, true);
   const retry = () => query && run(query, 1, filters, ranker, rerank, false);
+  const goHome = () => {
+    abortRef.current?.abort();
+    setStatus("idle");
+    setQuery("");
+    setHits([]);
+    setResp(null);
+    setFilters({});
+    writeUrlState("", ranker, rerank);
+  };
 
   const hero = status === "idle";
   const canLoadMore = resp && resp.page < (resp.total_pages ?? 1);
   const hasFacets = Object.keys(resp?.facets ?? {}).some((f) => resp!.facets![f]?.length);
+  const hasActiveFilters = Object.values(filters).some(Boolean);
   const showFacets =
-    (status === "ready" || status === "loadingmore") && hits.length > 0 && (hasFacets || Object.values(filters).some(Boolean));
+    (status === "ready" || status === "loadingmore") &&
+    (hits.length > 0 || hasActiveFilters) &&
+    (hasFacets || hasActiveFilters);
 
   const themeBtn = (
-    <Button variant="ghost" size="icon" aria-label="Đổi giao diện sáng/tối" onClick={toggle}>
+    <Button variant="ghost" size="icon" aria-label="Đổi giao diện sáng/tối" onClick={toggle} className="rounded-lg">
       {theme === "dark" ? <Sun /> : <Moon />}
     </Button>
   );
 
-  // ---- Hero (chưa tìm) --------------------------------------------------------
   if (hero) {
     return (
-      <div className="min-h-dvh">
-        <div className="absolute right-4 top-4">{themeBtn}</div>
-        <main className="mx-auto flex min-h-dvh max-w-[720px] flex-col items-center justify-center px-4 pb-24">
+      <div className="campus-shell">
+        <div className="absolute right-4 top-4 z-10 sm:right-6 sm:top-6">{themeBtn}</div>
+        {USE_MOCK && (
+          <div className="absolute left-4 top-4 z-10 rounded-md bg-highlight/90 px-2.5 py-1 text-xs font-medium text-highlight-foreground sm:left-6 sm:top-6">
+            Mock data
+          </div>
+        )}
+
+        <main className="relative mx-auto flex min-h-dvh w-full max-w-[720px] flex-col justify-center px-5 pb-20 pt-16">
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="mb-7 text-center"
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="mb-9"
           >
-            <div className="mb-3 inline-flex items-center gap-2 text-3xl font-bold tracking-tight sm:text-4xl">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground sm:size-10">
-                🔎
-              </span>
-              BKSearch
+            <div className="mb-5 flex items-end gap-3">
+              <span className="brand-mark size-12 text-lg sm:size-14 sm:text-xl">BK</span>
+              <div>
+                <h1 className="font-display text-[2.35rem] font-extrabold leading-none tracking-[-0.04em] text-foreground sm:text-[3rem]">
+                  BKSearch
+                </h1>
+                <p className="mt-2 max-w-[34ch] text-[0.95rem] leading-relaxed text-muted-foreground">
+                  Tìm tài liệu trên hệ thống miền <span className="font-medium text-foreground/80">hust.edu.vn</span>
+                </p>
+              </div>
             </div>
-            <p className="text-muted-foreground">Tìm kiếm tài liệu HUST — demo Information Retrieval</p>
+            <div className="h-1 w-16 rounded-full bg-primary" />
           </motion.div>
 
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, delay: 0.05 }}
-            className="w-full"
+            initial={{ opacity: 0, y: 18, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.42, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
           >
             <SearchBar
               value={input}
               onChange={setInput}
               onSubmit={() => submit()}
+              onPickSuggestion={(s) => submit(s)}
               ranker={ranker}
               onRankerChange={setRanker}
               rerank={rerank}
@@ -132,46 +205,61 @@ export default function App() {
               size="hero"
               autoFocus
             />
-            <div className="mt-6 flex flex-wrap justify-center gap-2">
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex}
-                  onClick={() => submit(ex)}
-                  className="rounded-full border border-border bg-card px-3.5 py-1.5 text-sm text-foreground/80 transition-colors hover:border-primary/40 hover:text-primary"
-                >
-                  {ex}
-                </button>
-              ))}
+
+            <div className="mt-7">
+              <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                Gợi ý truy vấn
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {EXAMPLES.map((ex, i) => (
+                  <motion.button
+                    key={ex}
+                    type="button"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.18 + i * 0.04, duration: 0.3 }}
+                    onClick={() => submit(ex)}
+                    className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground/90 shadow-sm transition-colors hover:border-primary/45 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {ex}
+                  </motion.button>
+                ))}
+              </div>
             </div>
           </motion.div>
+
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.45, duration: 0.4 }}
+            className="mt-14 text-xs text-muted-foreground/80"
+          >
+            Bài tập lớn · Information Retrieval · HUST · UI React :5173
+          </motion.p>
         </main>
       </div>
     );
   }
 
-  // ---- Kết quả ----------------------------------------------------------------
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
-        <div className="mx-auto flex max-w-[960px] items-center gap-3 px-4 py-3">
-          <button
-            onClick={() => {
-              setStatus("idle");
-              setQuery("");
-            }}
-            className="flex shrink-0 items-center gap-1.5 text-lg font-bold tracking-tight"
-            aria-label="Về trang chủ"
-          >
-            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-sm text-primary-foreground">
-              🔎
-            </span>
-            <span className="hidden sm:inline">BKSearch</span>
+    <div className="campus-shell">
+      {USE_MOCK && (
+        <div className="bg-highlight px-3 py-1.5 text-center text-xs font-medium text-highlight-foreground">
+          Đang dùng dữ liệu mock (VITE_USE_MOCK=1) — không phải OpenSearch live
+        </div>
+      )}
+      <header className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1080px] items-center gap-3 px-4 py-3 sm:px-6">
+          <button onClick={goHome} className="flex shrink-0 items-center gap-2" aria-label="Về trang chủ">
+            <span className="brand-mark size-8 text-[11px]">BK</span>
+            <span className="hidden font-display text-lg font-bold tracking-tight sm:inline">BKSearch</span>
           </button>
           <div className="min-w-0 flex-1">
             <SearchBar
               value={input}
               onChange={setInput}
               onSubmit={() => submit()}
+              onPickSuggestion={(s) => submit(s)}
               ranker={ranker}
               onRankerChange={onRanker}
               rerank={rerank}
@@ -182,50 +270,68 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[960px] px-4 py-5">
-        <div className="flex flex-col gap-6 md:flex-row md:items-start">
-          {/* Facet — mobile: disclosure gấp gọn; desktop: sidebar dính. Chỉ hiện khi có facet. */}
+      <main className="mx-auto max-w-[1080px] px-4 py-6 sm:px-6">
+        <div className="flex flex-col gap-8 md:flex-row md:items-start">
           {showFacets && (
             <>
-              <details className="rounded-lg border bg-card px-4 py-3 md:hidden">
-                <summary className="cursor-pointer select-none text-sm font-medium">Bộ lọc</summary>
+              <details className="rounded-lg border border-border/80 bg-card/70 px-4 py-3 backdrop-blur-sm md:hidden">
+                <summary className="cursor-pointer select-none font-display text-sm font-semibold">Bộ lọc</summary>
                 <div className="pt-3">
-                  <Facets facets={resp?.facets} filters={filters} onToggle={toggleFilter} />
+                  <Facets facets={resp?.facets} filters={filters} onToggle={toggleFilter} onClear={clearFilters} />
                 </div>
               </details>
-              <aside className="hidden md:sticky md:top-[132px] md:block md:w-56 md:shrink-0">
-                <Facets facets={resp?.facets} filters={filters} onToggle={toggleFilter} />
+              <aside className="hidden md:sticky md:top-4 md:block md:w-52 md:shrink-0 md:self-start">
+                <Facets facets={resp?.facets} filters={filters} onToggle={toggleFilter} onClear={clearFilters} />
               </aside>
             </>
           )}
 
-          {/* Kết quả */}
           <div className="min-w-0 flex-1">
             {status === "loading" ? (
               <LoadingState />
             ) : status === "error" ? (
               <ErrorState message={error} onRetry={retry} />
             ) : hits.length === 0 ? (
-              <EmptyState query={query} suggestion={resp?.suggestion} onPick={(s) => submit(s)} />
+              <EmptyState
+                query={query}
+                suggestion={resp?.suggestion}
+                onPick={(s) => submit(s)}
+                hasFilters={hasActiveFilters}
+                onClearFilters={clearFilters}
+              />
             ) : (
               <>
-                <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                <div
+                  className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-border/70 pb-4 text-sm text-muted-foreground"
+                  aria-live="polite"
+                >
                   <span>
-                    <strong className="font-semibold text-foreground">{resp?.total?.toLocaleString("vi-VN")}</strong>{" "}
+                    <strong className="font-display text-base font-semibold text-foreground">
+                      {resp?.total?.toLocaleString("vi-VN")}
+                    </strong>{" "}
                     kết quả
                   </span>
                   <span aria-hidden>·</span>
-                  <span>{resp?.took_ms} ms</span>
+                  <span className="tabular-nums">{resp?.took_ms} ms</span>
                   <span aria-hidden>·</span>
-                  <span className="uppercase">{resp?.ranker}</span>
+                  <span className="font-medium uppercase tracking-wide text-foreground/70">{resp?.ranker}</span>
+                  {resp?.segmented_query && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span title="Truy vấn đã tách từ" className="font-mono text-xs text-foreground/60">
+                        {resp.segmented_query}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 {resp?.suggestion && (
-                  <div className="mb-4 flex items-center gap-2 rounded-lg border border-highlight/40 bg-highlight/10 px-3.5 py-2.5 text-sm">
-                    <Lightbulb className="size-4 shrink-0 text-highlight-foreground" />
+                  <div className="mb-2 flex items-start gap-2 border-b border-border/60 py-3.5 text-sm">
+                    <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" />
                     <span>
                       Có phải bạn muốn tìm{" "}
                       <button
+                        type="button"
                         onClick={() => submit(resp.suggestion!)}
                         className="font-semibold text-primary hover:underline"
                       >
@@ -236,7 +342,7 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="space-y-3">
+                <div>
                   <AnimatePresence mode="popLayout">
                     {hits.map((hit, i) => (
                       <ResultCard key={`${hit.url}-${i}`} hit={hit} index={i} />
@@ -245,8 +351,8 @@ export default function App() {
                 </div>
 
                 {canLoadMore && (
-                  <div className="mt-6 flex justify-center">
-                    <Button variant="outline" onClick={loadMore} disabled={status === "loadingmore"}>
+                  <div className="mt-8 flex justify-center">
+                    <Button variant="outline" onClick={loadMore} disabled={status === "loadingmore"} className="rounded-lg">
                       {status === "loadingmore" && <Loader2 className="animate-spin" />}
                       Tải thêm kết quả
                     </Button>

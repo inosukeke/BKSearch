@@ -20,17 +20,42 @@ class QueryParserTest {
     void simpleQuery_gopNhanhTachTu_vaBoDau() {
         JsonNode q = p.buildQuery("tuyển sinh");
         JsonNode should = q.path("bool").path("should");
-        assertTrue(should.isArray() && should.size() == 3, "gộp nhánh tách-từ + bỏ-dấu + boost cụm");
-        // Nhánh 1: tách từ trên *_seg — G3: "tuyển sinh" → "tuyển_sinh"
+        // compound 1 token → không thêm adj/bigram; vẫn 3 nhánh lõi
+        assertTrue(should.isArray() && should.size() >= 3, "gộp nhánh tách-từ + bỏ-dấu + boost cụm (+adj/bigram nếu đa token)");
         JsonNode seg = should.get(0).path("multi_match");
         assertEquals("tuyển_sinh", seg.path("query").asText());
         String segFields = seg.path("fields").toString();
-        assertTrue(segFields.contains("title_seg^2"), "phải boost title_seg^2");
+        assertTrue(segFields.contains("title_seg^" + QueryParser.formatBoost(QueryParser.TITLE_BOOST)),
+                "phải boost title_seg theo TITLE_BOOST");
         assertTrue(segFields.contains("content_seg"), "phải tìm trên content_seg");
-        // Nhánh 2: bỏ dấu dùng query THÔ trên title/content (analyzer vi_fold)
         JsonNode fold = should.get(1).path("multi_match");
         assertEquals("tuyển sinh", fold.path("query").asText(), "nhánh bỏ dấu dùng query thô");
         assertTrue(fold.path("fields").toString().contains("content"), "tìm trên content (đã bỏ dấu)");
+    }
+
+    @Test
+    void simpleQuery_multiToken_addsAdjacentPhraseAndBigram() {
+        // Truy vấn nhiều token (không gộp hết thành 1 compound) → Ôreka adj + Hoa tiêu bigram
+        JsonNode q = p.buildQuery("olympic tin học sinh viên");
+        JsonNode should = q.path("bool").path("should");
+        assertTrue(should.isArray() && should.size() >= 4, "phải có thêm nhánh adjacent và/hoặc bigram");
+        boolean sawAdjPhrase = false;
+        boolean sawBigram = false;
+        for (JsonNode clause : should) {
+            JsonNode inner = clause.path("bool").path("should");
+            if (!inner.isArray()) continue;
+            for (JsonNode sub : inner) {
+                if (sub.has("match_phrase") && sub.path("match_phrase").has("title_seg")) {
+                    sawAdjPhrase = true;
+                }
+                JsonNode m = sub.path("match").path("title_seg");
+                if (m.isObject() && m.path("query").asText("").contains("_")
+                        && m.path("boost").asDouble(0) >= 1.3) {
+                    sawBigram = true;
+                }
+            }
+        }
+        assertTrue(sawAdjPhrase || sawBigram, "phải có adjacent phrase hoặc bigram should");
     }
 
     @Test

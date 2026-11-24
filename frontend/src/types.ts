@@ -44,9 +44,9 @@ export const FACET_LABELS: Record<string, string> = {
 };
 
 export const RANKERS: { value: Ranker; label: string }[] = [
+  { value: "vsm", label: "VSM" },
   { value: "bm25", label: "BM25" },
-  { value: "vsm", label: "VSM (tf-idf)" },
-  { value: "lm", label: "LM (Dirichlet)" },
-  { value: "vector", label: "Vector (k-NN)" },
-  { value: "hybrid", label: "Hybrid (RRF)" },
+  { value: "lm", label: "LM" },
+  { value: "vector", label: "Vector" },
+  { value: "hybrid", label: "Hybrid" },
 ];

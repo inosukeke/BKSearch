@@ -207,6 +207,40 @@ public class Db implements AutoCloseable {
         }
     }
 
+    /** In thống kê subdomain (top N) — phục vụ lab đếm miền con / kiểm tra crawl. */
+    public void printSubdomainStats(int topN) throws SQLException {
+        int distinct = 0;
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT COUNT(DISTINCT subdomain) FROM documents WHERE subdomain IS NOT NULL AND subdomain <> ''")) {
+            if (rs.next()) distinct = rs.getInt(1);
+        }
+        System.out.println("Subdomain distinct = " + distinct);
+        String sql = "SELECT subdomain, COUNT(*) AS c FROM documents "
+                + "WHERE subdomain IS NOT NULL AND subdomain <> '' "
+                + "GROUP BY subdomain ORDER BY c DESC LIMIT " + Math.max(1, topN);
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) {
+                System.out.printf("  %6d  %s%n", rs.getInt(2), rs.getString(1));
+            }
+        }
+    }
+
+    /** Gom nhiều lần ghi (nhập corpus) vào một transaction. */
+    public void beginBatch() throws SQLException {
+        conn.setAutoCommit(false);
+    }
+
+    public void commitBatch() throws SQLException {
+        conn.commit();
+        conn.setAutoCommit(true);
+    }
+
+    public void rollbackBatch() throws SQLException {
+        conn.rollback();
+        conn.setAutoCommit(true);
+    }
+
     @Override
     public void close() throws SQLException {
         conn.close();

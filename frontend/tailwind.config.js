@@ -1,5 +1,4 @@
 /** @type {import('tailwindcss').Config} */
-// Token màu ánh xạ sang CSS variables trong src/index.css (xem DESIGN.md).
 export default {
   darkMode: ["class"],
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
@@ -7,7 +6,8 @@ export default {
     container: { center: true, padding: "1rem" },
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
+        sans: ['"IBM Plex Sans"', "ui-sans-serif", "sans-serif"],
+        display: ['"Sora"', '"IBM Plex Sans"', "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -45,9 +45,14 @@ export default {
         shimmer: {
           "100%": { transform: "translateX(100%)" },
         },
+        floatin: {
+          "0%": { opacity: "0", transform: "translateY(14px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
       },
       animation: {
         shimmer: "shimmer 1.5s infinite",
+        floatin: "floatin 0.55s ease-out both",
       },
     },
   },

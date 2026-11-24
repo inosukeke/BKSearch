@@ -35,44 +35,45 @@ public class LuceneSearcher implements AutoCloseable {
         this.searcher = new IndexSearcher(reader);
         this.searcher.setSimilarity(new BM25Similarity());
         var boosts = new java.util.HashMap<String, Float>();
-        boosts.put("title", 2.0f);
+        // Title boost ~4× (Ôreka/Tađa) — khớp mặc định TITLE_BOOST OpenSearch path
+        boosts.put("title", 4.0f);
         boosts.put("content", 1.0f);
         this.parser = new MultiFieldQueryParser(
                 new String[]{"title", "content"}, new WhitespaceAnalyzer(), boosts);
     }
 
-    /** Lấy topN kết quả đầu (dùng cho CLI). */
-    public List<SearchResult> search(String queryText, int topN) throws Exception {
-        return searchPage(queryText, 1, topN).results;
-    }
-
-    /** Tìm kiếm có phân trang: trả về trang `page` (bắt đầu từ 1), mỗi trang `pageSize` kết quả. */
-    public SearchPage searchPage(String queryText, int page, int pageSize) throws Exception {
-        if (page < 1) page = 1;
-        List<SearchResult> results = new ArrayList<>();
-        String segmented = seg.segment(queryText);
-        if (segmented.isBlank()) return new SearchPage(results, 0, page, pageSize);
-
-        Query query = parser.parse(MultiFieldQueryParser.escape(segmented));
-        int need = page * pageSize;                   // lấy đủ tới cuối trang hiện tại
-        TopDocs top = searcher.search(query, Math.max(need, 1));
-        long total = top.totalHits.value;
-
-        int from = (page - 1) * pageSize;
-        int to = Math.min(top.scoreDocs.length, from + pageSize);
-        StoredFields storedFields = searcher.storedFields();
-        for (int i = from; i < to; i++) {
-            ScoreDoc sd = top.scoreDocs[i];
-            Document d = storedFields.document(sd.doc);
-            results.add(new SearchResult(
-                    d.get("url"),
-                    d.get("title_display"),
-                    snippet(d.get("content_display"), queryText),
-                    d.get("doc_type"),
-                    d.get("subdomain"),
-                    sd.score));
+        /** Lấy topN kết quả đầu (dùng cho CLI). */
+        public List<SearchResult> search(String queryText, int topN) throws Exception {
+            return searchPage(queryText, 1, topN).results;
         }
-        return new SearchPage(results, total, page, pageSize);
+
+        /** Tìm kiếm có phân trang: trả về trang `page` (bắt đầu từ 1), mỗi trang `pageSize` kết quả. */
+        public SearchPage searchPage(String queryText, int page, int pageSize) throws Exception {
+            if (page < 1) page = 1;
+            List<SearchResult> results = new ArrayList<>();
+            String segmented = seg.segment(queryText);
+            if (segmented.isBlank()) return new SearchPage(results, 0, page, pageSize);
+
+            Query query = parser.parse(MultiFieldQueryParser.escape(segmented));
+            int need = page * pageSize;                   // lấy đủ tới cuối trang hiện tại
+            TopDocs top = searcher.search(query, Math.max(need, 1));
+            long total = top.totalHits.value;
+
+            int from = (page - 1) * pageSize;
+            int to = Math.min(top.scoreDocs.length, from + pageSize);
+            StoredFields storedFields = searcher.storedFields();
+            for (int i = from; i < to; i++) {
+                ScoreDoc sd = top.scoreDocs[i];
+                Document d = storedFields.document(sd.doc);
+                results.add(new SearchResult(
+                        d.get("url"),
+                        d.get("title_display"),
+                        snippet(d.get("content_display"), queryText),
+                        d.get("doc_type"),
+                        d.get("subdomain"),
+                        sd.score));
+            }
+            return new SearchPage(results, total, page, pageSize);
     }
 
     public int numDocs() { return reader.numDocs(); }

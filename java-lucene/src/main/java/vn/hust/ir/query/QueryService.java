@@ -40,9 +40,9 @@ public class QueryService {
     public QueryService(String osUrl, String baseIndex) {
         this.osUrl = osUrl;
         this.baseIndex = baseIndex;
-        // Embedding Service: cấu hình qua env (bật vector/hybrid/rerank khi có). null nếu không đặt.
-        String embedUrl = System.getenv().getOrDefault("EMBED_URL", "http://localhost:8000");
-        EmbeddingClient embed = (embedUrl == null || embedUrl.isBlank()) ? null : new EmbeddingClient(embedUrl);
+        // Embedding: opt-in qua EMBED_URL. Không đặt / để trống → tắt vector/hybrid/rerank (tránh 502 khi :8000 chết).
+        String embedUrl = System.getenv("EMBED_URL");
+        EmbeddingClient embed = (embedUrl == null || embedUrl.isBlank()) ? null : new EmbeddingClient(embedUrl.trim());
         int rrfK = envInt("RRF_K", RrfFusion.DEFAULT_K);
         int pool = envInt("CANDIDATE_POOL", 100);
         int rerankTopK = envInt("RERANK_TOP_K", SearchEngine.DEFAULT_RERANK_TOP_K);
@@ -111,13 +111,28 @@ public class QueryService {
     // ---- Handlers ------------------------------------------------------------
 
     private void healthz(Context ctx) {
-        ctx.json(Map.of("status", "ok", "service", "bksearch-query", "index", baseIndex));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("service", "bksearch-query");
+        body.put("index", baseIndex);
+        body.put("embed_configured", engine.hasEmbedding());
+        boolean osOk = false;
+        String osStatus = "unreachable";
+        try {
+            OpenSearchClient probe = new OpenSearchClient(osUrl);
+            osOk = probe.indexExists(baseIndex);
+            osStatus = osOk ? "ok" : "index_missing";
+        } catch (Exception e) {
+            osStatus = "error: " + e.getMessage();
+        }
+        body.put("opensearch", osStatus);
+        body.put("status", osOk ? "ok" : "degraded");
+        ctx.status(osOk ? 200 : 503).json(body);
     }
 
     private void handleSearch(Context ctx) {
         String q = ctx.queryParam("q");
-        int page = parseInt(ctx.queryParam("page"), 1);
-        int size = parseInt(ctx.queryParam("size"), DEFAULT_PAGE_SIZE);
+        int page = Math.min(1000, Math.max(1, parseInt(ctx.queryParam("page"), 1)));
+        int size = Math.min(50, Math.max(1, parseInt(ctx.queryParam("size"), DEFAULT_PAGE_SIZE)));
 
         final Ranker ranker;
         try {
@@ -282,8 +297,8 @@ public class QueryService {
             <input type="text" id="q" name="q_search" placeholder='Nhập từ khóa... (hỗ trợ "cụm", AND/OR/NOT)'
                    autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus>
             <select id="ranker" title="Mô hình xếp hạng">
+              <option value="vsm" selected>VSM (tf-idf)</option>
               <option value="bm25">BM25</option>
-              <option value="vsm">VSM (tf-idf)</option>
               <option value="lm">LM (Dirichlet)</option>
               <option value="vector">Vector (k-NN)</option>
               <option value="hybrid">Hybrid (RRF)</option>

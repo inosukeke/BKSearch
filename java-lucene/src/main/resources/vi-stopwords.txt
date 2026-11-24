@@ -13,7 +13,6 @@ với
 để
 này
 khi
-người
 ra
 nếu
 thì
@@ -85,10 +84,6 @@ vào
 lên
 xuống
 đi
-làm
-việc
-số
-phần
 nhằm
 tuy
 dù

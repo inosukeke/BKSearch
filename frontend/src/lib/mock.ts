@@ -1,6 +1,6 @@
 import type { SearchResponse, SearchHit } from "@/types";
 
-// Dữ liệu mock khi backend chưa chạy (bật bằng VITE_USE_MOCK=1 hoặc tự fallback khi fetch lỗi).
+// Dữ liệu mock — chỉ khi VITE_USE_MOCK=1 (không còn fallback im lặng).
 const DOCS: SearchHit[] = [
   {
     url: "https://hust.edu.vn/vi/tuyen-sinh/dai-hoc/thong-bao-tuyen-sinh-2026.html",

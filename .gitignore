@@ -33,6 +33,9 @@ venv/
 # Kết quả eval sinh ra khi chạy (giữ queries/qrels, bỏ results)
 eval/results/
 
+# Lab tuần / thí nghiệm tạm (không thuộc lõi BTL)
+experiments/
+
 # IDE / OS
 .idea/
 *.iml

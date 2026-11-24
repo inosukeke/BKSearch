@@ -4,14 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>BKSearch — Tìm kiếm tài liệu HUST</title>
-    <meta name="description" content="Tìm kiếm tài liệu HUST — demo Information Retrieval" />
+    <meta name="description" content="BKSearch — hệ thống tìm kiếm tài liệu hust.edu.vn" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <script>
-      // Áp theme sớm để tránh nháy (FOUC).
       (function () {
         try {
           var t = localStorage.getItem("theme");
-          var dark = t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches);
-          if (dark) document.documentElement.classList.add("dark");
+          // Mặc định light (brand HUST); chỉ dark khi user đã chọn.
+          if (t === "dark") document.documentElement.classList.add("dark");
         } catch (e) {}
       })();
     </script>

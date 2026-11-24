@@ -6,9 +6,10 @@ interface Props {
   facets?: Record<string, FacetBucket[]>;
   filters: Filters;
   onToggle: (field: keyof Filters, value: string) => void;
+  onClear?: () => void;
 }
 
-export function Facets({ facets, filters, onToggle }: Props) {
+export function Facets({ facets, filters, onToggle, onClear }: Props) {
   const hasActive = Object.values(filters).some(Boolean);
   const fields = Object.keys(FACET_LABELS).filter((f) => facets?.[f]?.length);
 
@@ -17,19 +18,27 @@ export function Facets({ facets, filters, onToggle }: Props) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {hasActive && (
         <div>
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Đang lọc
-          </h3>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              Đang lọc
+            </h3>
+            {onClear && (
+              <button type="button" onClick={onClear} className="text-xs font-medium text-primary hover:underline">
+                Xóa hết
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {Object.entries(filters).map(([k, v]) =>
               v ? (
                 <button
                   key={k}
+                  type="button"
                   onClick={() => onToggle(k as keyof Filters, v)}
-                  className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
+                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
                 >
                   <X className="size-3" />
                   {v}
@@ -42,7 +51,7 @@ export function Facets({ facets, filters, onToggle }: Props) {
 
       {fields.map((field) => (
         <div key={field}>
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <h3 className="mb-2 font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             {FACET_LABELS[field]}
           </h3>
           <ul className="space-y-0.5">
@@ -51,14 +60,18 @@ export function Facets({ facets, filters, onToggle }: Props) {
               return (
                 <li key={b.key}>
                   <button
+                    type="button"
+                    aria-pressed={active}
                     onClick={() => onToggle(field as keyof Filters, b.key)}
                     className={cn(
                       "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors",
-                      active ? "bg-primary/10 text-primary" : "text-foreground/80 hover:bg-muted"
+                      active
+                        ? "bg-primary/10 font-medium text-primary"
+                        : "text-foreground/80 hover:bg-muted"
                     )}
                   >
-                    <span className="truncate">{b.key}</span>
-                    <span className={cn("text-xs", active ? "text-primary/70" : "text-muted-foreground")}>
+                    <span className="truncate text-left">{b.key}</span>
+                    <span className={cn("tabular-nums text-xs", active ? "text-primary/70" : "text-muted-foreground")}>
                       {b.count}
                     </span>
                   </button>

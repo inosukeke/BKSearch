@@ -1,62 +1,117 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Design tokens (xem DESIGN.md) — mọi màu lấy từ đây, không hardcode ở component. */
+/* BKSearch — campus search: HUST crimson + cool stone, not generic SaaS purple. */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222 20% 14%;
+    --background: 40 20% 97%;
+    --foreground: 210 28% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 222 20% 14%;
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --primary: 354 70% 36%;
+    --card-foreground: 210 28% 12%;
+    --muted: 210 16% 93%;
+    --muted-foreground: 210 10% 42%;
+    --border: 210 14% 86%;
+    --input: 210 14% 86%;
+    --primary: 354 72% 38%;
     --primary-foreground: 0 0% 100%;
     --destructive: 0 72% 46%;
     --destructive-foreground: 0 0% 100%;
-    --highlight: 45 93% 55%;
-    --highlight-foreground: 30 60% 18%;
-    --ring: 354 70% 36%;
-    --radius: 0.75rem;
+    --highlight: 48 96% 88%;
+    --highlight-foreground: 24 70% 22%;
+    --ring: 354 72% 38%;
+    --accent-ink: 210 24% 18%;
+    --surface-soft: 210 22% 96%;
+    --radius: 0.625rem;
   }
 
   .dark {
-    --background: 222 24% 8%;
-    --foreground: 210 20% 96%;
-    --card: 222 20% 11%;
-    --card-foreground: 210 20% 96%;
-    --muted: 217 19% 16%;
-    --muted-foreground: 217 11% 65%;
-    --border: 217 19% 20%;
-    --input: 217 19% 22%;
-    --primary: 354 74% 54%;
+    --background: 210 24% 8%;
+    --foreground: 40 16% 96%;
+    --card: 210 20% 11%;
+    --card-foreground: 40 16% 96%;
+    --muted: 210 16% 16%;
+    --muted-foreground: 210 10% 64%;
+    --border: 210 14% 22%;
+    --input: 210 14% 24%;
+    --primary: 354 78% 52%;
     --primary-foreground: 0 0% 100%;
     --destructive: 0 63% 50%;
     --destructive-foreground: 0 0% 100%;
-    --highlight: 45 90% 60%;
-    --highlight-foreground: 30 60% 14%;
-    --ring: 354 74% 54%;
+    --highlight: 48 70% 28%;
+    --highlight-foreground: 48 90% 88%;
+    --ring: 354 78% 52%;
+    --accent-ink: 40 16% 94%;
+    --surface-soft: 210 18% 13%;
   }
 
   * {
     @apply border-border;
   }
+
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-feature-settings: "ss01", "kern";
   }
 
-  /* Highlight từ khóa trong snippet (API trả <em>...</em>). */
   .snippet em {
-    @apply bg-highlight/70 text-highlight-foreground not-italic rounded-[3px] px-0.5;
+    @apply not-italic rounded-[2px] px-0.5 font-medium;
+    background: hsl(var(--highlight));
+    color: hsl(var(--highlight-foreground));
   }
 }
 
-/* Shimmer cho skeleton loading. */
+@layer components {
+  .campus-shell {
+    position: relative;
+    isolation: isolate;
+    min-height: 100dvh;
+    background:
+      radial-gradient(1200px 560px at 12% -8%, hsl(354 72% 38% / 0.14), transparent 58%),
+      radial-gradient(900px 480px at 92% 8%, hsl(210 40% 40% / 0.08), transparent 55%),
+      linear-gradient(180deg, hsl(var(--background)) 0%, hsl(var(--surface-soft)) 100%);
+  }
+
+  .campus-shell::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.45;
+    background-image:
+      linear-gradient(hsl(var(--foreground) / 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--foreground) / 0.035) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 20%, #000 20%, transparent 75%);
+    pointer-events: none;
+  }
+
+  .brand-mark {
+    @apply inline-flex items-center justify-center rounded-md bg-primary font-display font-bold tracking-tight text-primary-foreground;
+    box-shadow: inset 0 -2px 0 hsl(0 0% 0% / 0.18);
+  }
+
+  .search-shell {
+    @apply flex w-full items-center gap-2 border bg-card/90 backdrop-blur-sm transition-[border-color,box-shadow];
+  }
+
+  .ranker-seg {
+    @apply inline-flex flex-wrap items-center gap-0.5 rounded-md border border-border bg-card/80 p-0.5;
+  }
+
+  .ranker-seg button {
+    @apply rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors;
+  }
+
+  .result-row {
+    @apply relative border-b border-border/80 py-5 transition-colors;
+  }
+
+  .result-row:hover {
+    background: hsl(var(--primary) / 0.025);
+  }
+}
+
 .shimmer::after {
   content: "";
   position: absolute;

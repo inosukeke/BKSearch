@@ -236,3 +236,10 @@ QUERY_EXPAND_SYN=1 java -jar target/hust-search.jar serve-api 7070`.
   `classify` → bật cờ, đo eval, chạy k6 (điền số p95 thực), xem Grafana.
 - Nợ: soát qrels thật; mở rộng tập train phân loại từ corpus thật; chạy crawl quy mô (`crawl-mt`) để có corpus lớn
   cho trang JS.
+
+## 11. Cải tiến sau peer lab (title / phrase / bigram)
+
+Lab AP@10 (“học bổng”) cho thấy Tađa/Ôreka hơn BKSearch nhờ **title boost mạnh** và
+**phrase cặp từ liền kề**. Đã đưa vào `QueryParser` / `LuceneSearcher` (xem
+[`docs/CAI_TIEN_PEER.md`](CAI_TIEN_PEER.md)). Hybrid/rerank **không** đặt làm mặc định vì
+eval trên corpus HUST đã chứng minh BM25/VSM tốt hơn và p95 rerank vượt ngưỡng load-test.

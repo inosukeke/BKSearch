@@ -46,7 +46,7 @@ class SearchEnginePageRankTest {
         String fields = body.path("query").path("bool").path("should").get(0)
                 .path("multi_match").path("fields").toString();
         assertTrue(fields.contains("anchor_text_seg"), "anchor text (S3.1) phải là field tìm kiếm");
-        assertTrue(fields.contains("title_seg^2"));
+        assertTrue(fields.contains("title_seg^" + QueryParser.formatBoost(QueryParser.TITLE_BOOST)));
     }
 
     @Test
@@ -70,6 +70,6 @@ class SearchEnginePageRankTest {
         JsonNode bool = body.path("query").path("bool");
         assertFalse(bool.isMissingNode());
         assertFalse(bool.has("must"), "tắt mở rộng → không có nhánh must");
-        assertEquals(3, bool.path("should").size(), "gồm nhánh tách-từ + bỏ-dấu + boost cụm");
+        assertTrue(bool.path("should").size() >= 3, "gồm nhánh tách-từ + bỏ-dấu + boost cụm (+adj/bigram)");
     }
 }

@@ -4,6 +4,7 @@ import java.net.URI;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
@@ -71,15 +72,27 @@ public class MercatorCrawler {
         return new MercatorCrawler(db, fetcher, rc::isAllowed, DEFAULT_DOMAIN_SUFFIX, delayMs, threads);
     }
 
-    /** Crawl từ seeds tới khi đạt {@code maxPages} hoặc frontier cạn. */
+    /** Crawl từ seeds tới khi đạt {@code maxPages} hoặc frontier cạn. Không giới hạn per-host. */
     public Stats crawl(List<String> seeds, int maxPages, int maxDepth) throws InterruptedException {
+        return crawl(seeds, maxPages, maxDepth, 0);
+    }
+
+    /**
+     * @param maxPerHost trần mềm số trang đã crawl / host (0 = không giới hạn).
+     *        Khi host đủ quota, URL mới của host đó không được nạp thêm vào frontier.
+     */
+    public Stats crawl(List<String> seeds, int maxPages, int maxDepth, int maxPerHost)
+            throws InterruptedException {
         Frontier frontier = new Frontier(delayMs);
         for (String s : seeds) if (inScope(s)) frontier.add(s, 0);
 
         Stats st = new Stats();
+        ConcurrentHashMap<String, AtomicInteger> perHost = new ConcurrentHashMap<>();
         Thread[] workers = new Thread[threads];
         for (int i = 0; i < threads; i++) {
-            workers[i] = new Thread(() -> worker(frontier, st, maxPages, maxDepth), "crawler-" + i);
+            workers[i] = new Thread(
+                    () -> worker(frontier, st, maxPages, maxDepth, maxPerHost, perHost),
+                    "crawler-" + i);
             workers[i].start();
         }
         for (Thread w : workers) w.join();
@@ -88,17 +101,22 @@ public class MercatorCrawler {
             "Crawl (Mercator, %d luồng) xong: %d trang | mới=%d cập_nhật=%d không_đổi=%d | URL tài liệu mới=%d | cạnh link mới=%d%n",
             threads, st.pages.get(), st.created.get(), st.updated.get(), st.unchanged.get(),
             st.files.get(), st.edges.get());
+        if (maxPerHost > 0) {
+            System.out.println("Giới hạn CRAWL_MAX_PER_HOST=" + maxPerHost
+                    + " · host đã crawl: " + perHost.size());
+        }
         return st;
     }
 
-    private void worker(Frontier frontier, Stats st, int maxPages, int maxDepth) {
+    private void worker(Frontier frontier, Stats st, int maxPages, int maxDepth,
+                        int maxPerHost, ConcurrentHashMap<String, AtomicInteger> perHost) {
         try {
             while (true) {
                 if (st.pages.get() >= maxPages) { frontier.close(); return; }
                 Frontier.Claim claim = frontier.next();
                 if (claim == null) return;                 // frontier cạn
                 try {
-                    process(frontier, st, claim, maxPages, maxDepth);
+                    process(frontier, st, claim, maxPages, maxDepth, maxPerHost, perHost);
                 } finally {
                     frontier.done(claim);
                 }
@@ -109,10 +127,17 @@ public class MercatorCrawler {
     }
 
     private void process(Frontier frontier, Stats st, Frontier.Claim claim,
-                         int maxPages, int maxDepth) {
+                         int maxPages, int maxDepth, int maxPerHost,
+                         ConcurrentHashMap<String, AtomicInteger> perHost) {
         String url = claim.url();
         int depth = claim.depth();
         if (!robots.test(url)) return;
+
+        String host = hostOf(url);
+        if (maxPerHost > 0) {
+            AtomicInteger hc = perHost.computeIfAbsent(host, h -> new AtomicInteger());
+            if (hc.get() >= maxPerHost) return; // bỏ trang này; không nạp thêm link host
+        }
 
         PageFetcher.FetchedPage page;
         try {
@@ -125,7 +150,12 @@ public class MercatorCrawler {
         // Đạt hạn ngạch khi đang tải → vẫn còn chỗ? kiểm lại để không vượt maxPages.
         if (st.pages.incrementAndGet() > maxPages) { st.pages.decrementAndGet(); return; }
 
-        String host = hostOf(url);
+        if (maxPerHost > 0) {
+            AtomicInteger hc = perHost.computeIfAbsent(host, h -> new AtomicInteger());
+            if (hc.incrementAndGet() > maxPerHost) {
+                // Vừa vượt — vẫn giữ trang đã tải (đã increment pages); không enqueue thêm.
+            }
+        }
         Document d = new Document(url, page.title(),
                 page.content(), sha256(page.content()),
                 "html", host, page.publishedAt(), Instant.now().toString());
@@ -166,7 +196,13 @@ public class MercatorCrawler {
         if (depth < maxDepth) {
             for (PageFetcher.Link a : page.links()) {
                 String abs = a.absUrl().split("#")[0];
-                if (inScope(abs)) frontier.add(abs, depth + 1);
+                if (!inScope(abs)) continue;
+                if (maxPerHost > 0) {
+                    String h = hostOf(abs);
+                    AtomicInteger hc = perHost.get(h);
+                    if (hc != null && hc.get() >= maxPerHost) continue;
+                }
+                frontier.add(abs, depth + 1);
             }
         }
     }
