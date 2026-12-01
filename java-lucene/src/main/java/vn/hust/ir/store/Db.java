@@ -112,6 +112,45 @@ public class Db implements AutoCloseable {
         }
     }
 
+    /** Lấy tài liệu mới/cập nhật cần đi qua pipeline xử lý và lập chỉ mục. */
+    public java.util.List<Document> pendingDocuments() throws SQLException {
+        java.util.List<Document> out = new java.util.ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                 "SELECT url,title,content,content_hash,doc_type,subdomain,"
+                 + "published_at,crawled_at FROM documents "
+                 + "WHERE status IN ('new','updated') OR status IS NULL")) {
+            while (rs.next()) {
+                out.add(new Document(rs.getString(1), rs.getString(2), rs.getString(3),
+                        rs.getString(4), rs.getString(5), rs.getString(6),
+                        rs.getString(7), rs.getString(8)));
+            }
+        }
+        return out;
+    }
+
+    /** Nạp một tài liệu đã chuẩn hóa title/body từ bất kỳ nguồn nào. */
+    public String upsertRawDocument(vn.hust.ir.ingest.RawDocument raw) throws SQLException {
+        if (raw.url() == null || raw.url().isBlank()) {
+            throw new IllegalArgumentException("Raw document bắt buộc có url.");
+        }
+        return upsertDocument(raw.toDocument(Instant.now().toString()));
+    }
+
+    /** Đánh dấu pipeline đã xử lý tất cả tài liệu trong batch thành công. */
+    public void markDocumentsIndexed(java.util.List<Document> documents) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE documents SET status='indexed', updated_at=? WHERE url=?")) {
+            String now = Instant.now().toString();
+            for (Document d : documents) {
+                ps.setString(1, now);
+                ps.setString(2, d.url);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
     /** Lưu URL một tài liệu (không tải file). Bỏ qua nếu URL đã có. */
     public boolean insertFile(String fileUrl, String fileType, String pageUrl, String subdomain)
             throws SQLException {

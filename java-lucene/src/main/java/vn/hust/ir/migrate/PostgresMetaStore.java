@@ -20,7 +20,7 @@ public class PostgresMetaStore implements AutoCloseable {
         // pgjdbc gửi tên timezone mặc định của JVM cho server; trên Windows tên này có thể là
         // "Asia/Saigon" — Postgres không nhận. Ép về UTC để kết nối ổn định (ta dùng epoch nên không lệch).
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
-        String url  = env("PG_URL",  "jdbc:postgresql://localhost:5432/bksearch");
+        String url  = env("PG_URL",  "jdbc:postgresql://localhost:5433/bksearch");
         String user = env("PG_USER", "bksearch");
         String pass = env("PG_PASSWORD", "bksearch_dev");
         this.conn = DriverManager.getConnection(url, user, pass);

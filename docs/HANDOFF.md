@@ -1,5 +1,16 @@
 # HANDOFF — trạng thái dự án cho phiên code kế tiếp
 
+## Trạng thái pipeline thống nhất (mới)
+
+- Crawl và JSON/ZIP chuẩn hóa thành `RawDocument(title, body)` rồi ghi vào SQLite.
+- Dữ liệu mới/cập nhật có trạng thái `new`/`updated`; pipeline sẽ chỉ xử lý các tài liệu pending.
+- Sau nạp dữ liệu, chạy `UnifiedDocumentPipeline`: migrate/embedding → bảo đảm index
+  documents/documents_vsm/documents_lm → PageRank → deduplication → classification.
+- Chỉ đánh dấu `indexed` sau khi các bước xử lý và bulk update hoàn tất.
+- Tệp tài liệu qua Tika cũng đi qua cùng pipeline bằng cách upsert title/body vào SQLite.
+- Chạy lại thủ công bằng `java -jar target/hust-search.jar process-data [osUrl] [batchSize]`.
+- `AUTO_PROCESS=0` tắt trigger sau crawl/import; mặc định pipeline kích hoạt tự động.
+
 > Cập nhật sau khi hoàn tất **Phase 1**. Đọc file này + `KE_HOACH_TRIEN_KHAI.md` là đủ để tiếp tục.
 
 ## Đã xong

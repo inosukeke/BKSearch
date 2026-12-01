@@ -42,6 +42,7 @@ public class App {
             case "schedule" -> schedule(args);
             case "import-news" -> importNews(args);
             case "ingest-files" -> ingestFiles(args);
+            case "process-data" -> processData(args);
             case "migrate"  -> migrate(args);
             case "pagerank" -> pagerank(args);
             case "dedupe"   -> dedupe(args);
@@ -71,6 +72,7 @@ public class App {
                     + " bài, " + db.countFiles() + " URL tài liệu.");
             db.printSubdomainStats(20);
         }
+        processPendingIfEnabled();
     }
 
     /**
@@ -99,6 +101,7 @@ public class App {
         } finally {
             if (fetcher instanceof AutoCloseable c) { try { c.close(); } catch (Exception ignore) {} }
         }
+        processPendingIfEnabled();
     }
 
     /**
@@ -118,6 +121,7 @@ public class App {
                     + " bài, " + db.countLinks() + " cạnh link.");
             System.out.println("Tiếp theo: index 0    rồi    serve 8080");
         }
+        processPendingIfEnabled();
     }
 
     private static void index(String[] a) throws Exception {
@@ -202,6 +206,59 @@ public class App {
             new vn.hust.ir.ingest.FileIngester().ingest(db, limit);
             System.out.println("documents sau Tika = " + db.countDocuments());
         }
+        processPendingIfEnabled();
+    }
+
+    /** Xử lý tất cả tài liệu còn trạng thái new/updated ngay sau khi nguồn nạp dữ liệu. */
+    private static void processPendingIfEnabled() {
+        String auto = System.getenv().getOrDefault("AUTO_PROCESS", "1").trim();
+        if (auto.equals("0") || auto.equalsIgnoreCase("false") || auto.equalsIgnoreCase("off")) {
+            System.out.println("AUTO_PROCESS=0 — bỏ qua, chạy lại bằng process-data.");
+            return;
+        }
+        try {
+            var sum = processPendingData();
+            System.out.println("Pipeline dữ liệu: pending=" + sum.pending()
+                    + " indexed=" + sum.indexed() + " failed=" + sum.failed());
+        } catch (Exception e) {
+            System.err.println("[Pipeline] Xử lý dữ liệu thất bại, tài liệu vẫn ở trạng thái pending: "
+                    + e.getMessage());
+        }
+    }
+
+    /** process-data [osUrl] [batchSize] hoặc process-data --all [osUrl] [batchSize]. */
+    private static void processData(String[] a) throws Exception {
+        var sum = processPendingData(a);
+        System.out.println("Pipeline dữ liệu: pending=" + sum.pending()
+                + " indexed=" + sum.indexed() + " failed=" + sum.failed());
+    }
+
+    private static vn.hust.ir.ingest.UnifiedDocumentPipeline.Summary processPendingData()
+            throws Exception {
+        return processPendingData(new String[0]);
+    }
+
+    private static vn.hust.ir.ingest.UnifiedDocumentPipeline.Summary processPendingData(String[] a)
+            throws Exception {
+        boolean all = hasArg(a, "--all");
+            int osArg = 1;
+            int batchArg = 2;
+        String osUrl = (a.length > osArg && !a[osArg].startsWith("--")) ? a[osArg]
+                : System.getenv().getOrDefault("OPENSEARCH_URL", "http://localhost:9200");
+        int batch = arg(a, batchArg, 500);
+        String embedUrl = System.getenv("EMBED_URL");
+        boolean embed = embedUrl != null && !embedUrl.isBlank();
+        int embedBatch = parseEnvInt("EMBED_BATCH", 32);
+        var pipeline = new vn.hust.ir.ingest.UnifiedDocumentPipeline(
+                osUrl, !hasArg(a, "--no-pg"), embed, embedUrl, batch, embedBatch);
+        try (Db db = new Db(DB_PATH)) {
+            return pipeline.run(db, all);
+        }
+    }
+
+    private static boolean hasArg(String[] a, String value) {
+        for (String s : a) if (value.equals(s)) return true;
+        return false;
     }
 
     /** migrate [osUrl] [batchSize] [--no-pg] [--embed] — di trú SQLite → OpenSearch (+Postgres, +vector). */
@@ -344,6 +401,8 @@ public class App {
               crawl-mt [maxPages] [maxDepth] crawl đa luồng Mercator (seeds: data/seeds.txt / CRAWL_SEEDS;
                                            env CRAWL_THREADS, CRAWL_DELAY_MS, CRAWL_MAX_PER_HOST, CRAWL_FETCHER)
               ingest-files [limit]         Tika bóc PDF/DOC từ bảng files → documents (mặc định 200)
+              process-data [osUrl] [batch]  chạy pipeline cho dữ liệu pending (retry/manual)
+              process-data --all [osUrl] [batch] chạy lại pipeline cho toàn bộ dữ liệu trong DB
               index  [maxFiles]            đánh chỉ mục Lucene (0=chỉ HTML)
               search <từ khóa...>          tìm kiếm ở dòng lệnh
               serve  [port]                mở web UI Lucene cũ (mặc định 8080)

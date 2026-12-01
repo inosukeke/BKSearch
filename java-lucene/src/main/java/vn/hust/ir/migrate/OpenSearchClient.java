@@ -11,6 +11,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /**
  * Client OpenSearch tối giản dùng JDK HttpClient (không kéo thêm thư viện nặng).
@@ -46,6 +48,41 @@ public class OpenSearchClient {
                 .GET().build();
         HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         return mapper.readTree(res.body()).path("count").asLong(-1);
+    }
+
+    /** Tạo index từ mapping JSON nếu index chưa tồn tại. */
+    public boolean createIndexFromJson(String index, String mappingJson) throws Exception {
+        if (indexExists(index)) return false;
+        HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/" + index))
+                .timeout(Duration.ofSeconds(30))
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(mappingJson, StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (res.statusCode() < 200 || res.statusCode() >= 300) {
+            throw new RuntimeException("Không tạo được index " + index + ": HTTP "
+                    + res.statusCode() + " " + truncate(res.body()));
+        }
+        return true;
+    }
+
+    /** Sao chép _source sang index đích bằng _reindex; giữ nguyên _id. */
+    public void reindex(String sourceIndex, String destinationIndex) throws Exception {
+        ObjectNode body = mapper.createObjectNode();
+        body.putObject("source").put("index", sourceIndex);
+        body.putObject("dest").put("index", destinationIndex);
+        HttpRequest req = HttpRequest.newBuilder(
+                URI.create(base + "/_reindex?refresh=true"))
+                .timeout(Duration.ofSeconds(120))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        mapper.writeValueAsString(body), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (res.statusCode() < 200 || res.statusCode() >= 300) {
+            throw new RuntimeException("Reindex " + sourceIndex + " -> " + destinationIndex
+                    + ": HTTP " + res.statusCode() + " " + truncate(res.body()));
+        }
     }
 
     public ObjectMapper mapper() { return mapper; }

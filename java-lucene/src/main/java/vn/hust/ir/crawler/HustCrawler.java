@@ -15,6 +15,7 @@ import org.jsoup.nodes.Element;
 
 import vn.hust.ir.store.Db;
 import vn.hust.ir.store.Document;
+import vn.hust.ir.ingest.RawDocument;
 
 /**
  * Crawler thu thập bài viết + link tài liệu từ hust.edu.vn và các miền con.
@@ -74,9 +75,9 @@ public class HustCrawler {
                     ? doc.body().text().replaceAll("\\s+", " ").trim() : "";
             String host = URI.create(url).getHost();
 
-            Document d = new Document(url, title, content, sha256(content),
-                    "html", host, guessDate(doc), Instant.now().toString());
-            switch (db.upsertDocument(d)) {
+            RawDocument raw = new RawDocument(
+                    url, title, content, "html", host, guessDate(doc));
+            switch (db.upsertRawDocument(raw)) {
                 case "new" -> nw++;
                 case "updated" -> up++;
                 default -> un++;

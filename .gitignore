@@ -30,6 +30,9 @@ venv/
 # Claude Code (worktree agent, session tạm)
 .claude/
 
+# Copilot/agent configuration and session artifacts
+.agent/
+
 # Kết quả eval sinh ra khi chạy (giữ queries/qrels, bỏ results)
 eval/results/
 

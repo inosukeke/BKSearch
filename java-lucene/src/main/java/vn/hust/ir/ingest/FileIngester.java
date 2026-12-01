@@ -39,10 +39,9 @@ public class FileIngester {
                 continue;
             }
             String title = fileName(fileUrl);
-            Document d = new Document(
-                    fileUrl, title, text, sha256(text),
-                    fileType, subdomain, null, Instant.now().toString());
-            switch (db.upsertDocument(d)) {
+            RawDocument raw = new RawDocument(
+                    fileUrl, title, text, fileType, subdomain, null);
+            switch (db.upsertRawDocument(raw)) {
                 case "new" -> inserted++;
                 case "updated" -> updated++;
                 default -> unchanged++;

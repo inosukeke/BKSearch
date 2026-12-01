@@ -13,6 +13,7 @@ import vn.hust.ir.crawler.SeedLoader;
 import vn.hust.ir.ingest.FileIngester;
 import vn.hust.ir.migrate.Migrator;
 import vn.hust.ir.store.Db;
+import vn.hust.ir.ingest.UnifiedDocumentPipeline;
 
 /**
  * Chạy định kỳ: crawl lại (seed đa miền) + Tika files + migrate OpenSearch
@@ -66,8 +67,17 @@ public class PeriodicRunner {
         }
         try {
             int batch = 500;
-            new Migrator(dbPath, osUrl, "documents", batch, false, false, null, 32).run();
-            System.out.println("[" + LocalDateTime.now().format(TS) + "] Xong lượt cập nhật (OS=" + osUrl + ").");
+            String embedUrl = System.getenv("EMBED_URL");
+            boolean embed = embedUrl != null && !embedUrl.isBlank();
+            var pipeline = new UnifiedDocumentPipeline(
+                    osUrl, false, embed, embedUrl, batch, 32);
+            try (Db db = new Db(dbPath)) {
+                var sum = pipeline.run(db);
+                System.out.println("[" + LocalDateTime.now().format(TS)
+                        + "] Pipeline xong: pending=" + sum.pending()
+                        + " indexed=" + sum.indexed() + " failed=" + sum.failed()
+                        + " (OS=" + osUrl + ").");
+            }
         } catch (Exception e) {
             System.err.println("[scheduler] Lỗi migrate: " + e.getMessage());
         }

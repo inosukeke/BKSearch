@@ -8,9 +8,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+if ($env:EMBED -eq "1" -and -not $env:EMBED_URL) {
+  $env:EMBED_URL = "http://localhost:8000"
+}
 $Root = Split-Path -Parent $PSScriptRoot
 if (-not $Root) { $Root = (Resolve-Path "$PSScriptRoot\..").Path }
 $Jar = Join-Path $Root "java-lucene\target\hust-search.jar"
+$MavenWrapper = Join-Path $Root "java-lucene\mvnw.cmd"
 $Mvn = @(
   "${env:ProgramFiles}\JetBrains\IntelliJ IDEA 2025.3.3\plugins\maven\lib\maven3\bin\mvn.cmd",
   "${env:ProgramFiles}\JetBrains\IntelliJ IDEA*\plugins\maven\lib\maven3\bin\mvn.cmd"
@@ -21,11 +25,15 @@ function Step($msg) { Write-Host ""; Write-Host "==== $msg ====" -ForegroundColo
 
 Step "1/6 Build fat-jar"
 Push-Location (Join-Path $Root "java-lucene")
-& $Mvn -q -DskipTests package
+if (Test-Path $MavenWrapper) {
+  & $MavenWrapper -q -DskipTests package
+} else {
+  & $Mvn -q -DskipTests package
+}
 if ($LASTEXITCODE -ne 0) { throw "Maven build failed" }
 Pop-Location
 
-Step "2/6 Apply mapping + migrate SQLite → OpenSearch"
+Step "2/6 Apply mapping primary index"
 $mapping = Get-Content -Raw (Join-Path $Root "deploy\opensearch\documents.mapping.json")
 if ($Recreate -or $env:FORCE_RECREATE -eq "1") {
   try { Invoke-RestMethod -Method DELETE -Uri "$OsUrl/documents" | Out-Null } catch {}
@@ -42,47 +50,10 @@ if ($code -ne 200) {
   Write-Host "Index documents already exists — skip (use -Recreate to wipe)"
 }
 
-$embedArgs = @()
-if ($env:EMBED -eq "1") { $embedArgs = @("--embed") }
+Step "3/6 Run unified pipeline for pending data"
 Push-Location (Join-Path $Root "java-lucene")
-& java -jar $Jar migrate $OsUrl 500 --no-pg @embedArgs
-if ($LASTEXITCODE -ne 0) { Pop-Location; throw "migrate failed" }
-Pop-Location
-
-Step "3/6 Create VSM/LM ranker indices + reindex"
-foreach ($pair in @(
-  @{ idx = "documents_vsm"; file = "documents_vsm.mapping.json" },
-  @{ idx = "documents_lm";  file = "documents_lm.mapping.json" }
-)) {
-  $body = Get-Content -Raw (Join-Path $Root "deploy\opensearch\$($pair.file)")
-  if ($Recreate -or $env:FORCE_RECREATE -eq "1") {
-    try { Invoke-RestMethod -Method DELETE -Uri "$OsUrl/$($pair.idx)" | Out-Null } catch {}
-  }
-  $exists = try {
-    (Invoke-WebRequest -Method HEAD -Uri "$OsUrl/$($pair.idx)" -UseBasicParsing).StatusCode -eq 200
-  } catch { $false }
-  if (-not $exists) {
-    Invoke-WebRequest -Method PUT -Uri "$OsUrl/$($pair.idx)" -ContentType "application/json" -Body $body -UseBasicParsing | Out-Null
-    Write-Host "Created $($pair.idx)"
-  }
-  $re = @{ source = @{ index = "documents" }; dest = @{ index = $pair.idx } } | ConvertTo-Json -Compress -Depth 5
-  Invoke-WebRequest -Method POST -Uri "$OsUrl/_reindex?refresh=true" -ContentType "application/json" -Body $re -UseBasicParsing | Out-Null
-  Write-Host "Reindexed → $($pair.idx)"
-}
-
-Step "4/6 PageRank (optional — may skip if no links table)"
-Push-Location (Join-Path $Root "java-lucene")
-& java -jar $Jar pagerank $OsUrl
-Pop-Location
-
-Step "5/6 Near-duplicate dup_group"
-Push-Location (Join-Path $Root "java-lucene")
-& java -jar $Jar dedupe $OsUrl
-Pop-Location
-
-Step "6/6 Classify category"
-Push-Location (Join-Path $Root "java-lucene")
-& java -jar $Jar classify $OsUrl
+& java -jar $Jar process-data $OsUrl 500
+if ($LASTEXITCODE -ne 0) { Pop-Location; throw "unified pipeline failed" }
 Pop-Location
 
 Write-Host ""

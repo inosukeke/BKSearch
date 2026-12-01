@@ -58,15 +58,21 @@ public class Migrator {
     }
 
     public void run() throws Exception {
+        List<Document> docs;
+        try (Db db = new Db(dbPath)) {
+            docs = db.allDocuments();
+        }
+        runDocuments(docs);
+    }
+
+    public record Result(int ok, int failed, int embedded) {}
+
+    /** Chỉ di trú batch tài liệu đã thay đổi, dùng bởi UnifiedDocumentPipeline. */
+    public Result runDocuments(List<Document> docs) throws Exception {
         OpenSearchClient os = new OpenSearchClient(osUrl);
         if (!os.indexExists(index)) {
             throw new IllegalStateException("Index '" + index + "' chưa tồn tại. Hãy chạy "
                     + "deploy/opensearch/apply-mapping.sh trước.");
-        }
-
-        List<Document> docs;
-        try (Db db = new Db(dbPath)) {
-            docs = db.allDocuments();
         }
         // Hợp lệ = có url không rỗng.
         List<Document> valid = new ArrayList<>();
@@ -131,6 +137,12 @@ public class Migrator {
             System.out.printf("PostgreSQL documents count=%d (upsert ok=%d)%n", pg.count(), pgOk);
             pg.close();
         }
+        if (totalFailed > 0) {
+            throw new IllegalStateException(
+                    "Migrate không hoàn tất: " + totalFailed + "/" + (totalOk + totalFailed)
+                    + " tài liệu bulk thất bại.");
+        }
+        return new Result(totalOk, totalFailed, embeddedOk);
     }
 
     private ObjectNode toSource(OpenSearchClient os, Document d, Instant crawled) {

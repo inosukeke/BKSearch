@@ -107,7 +107,7 @@ chuyển sang OpenSearch). Giữ lại để so sánh "tự viết vs OpenSearch
 |---|---|---|
 | OpenSearch | 9200 | Lưu chỉ mục + tìm kiếm (BM25 + k-NN) |
 | OpenSearch Dashboards | 5601 | Xem/soi index |
-| PostgreSQL | 5432 | Metadata tài liệu |
+| PostgreSQL | 5433 | Metadata tài liệu |
 | Redis | 6379 | Cache (dự phòng mở rộng) |
 | Embedding Service | 8000 | Vector + rerank |
 | Query Service | 7070 | API + Web UI |
@@ -116,6 +116,23 @@ chuyển sang OpenSearch). Giữ lại để so sánh "tự viết vs OpenSearch
 **Điểm vào duy nhất để chạy cả hệ:** `java-lucene/.../App.java` (CLI: `crawl-mt`, `migrate`, `pagerank`,
 `dedupe`, `classify`, `serve-api`, `eval-run`...) và `deploy/docker-compose.yml`. Xem nhanh `deploy/README.md`
 và `deploy/demo-up.sh`.
+
+## Pipeline dữ liệu thống nhất
+
+Dữ liệu crawl và dữ liệu JSON/ZIP không lập chỉ mục trực tiếp. Cả hai đều chuyển thành cấu trúc
+raw thống nhất `{title, body}` rồi ghi vào SQLite; tài liệu crawl có thêm `url`, `docType`,
+`subdomain`, `publishedAt`.
+
+- Tài liệu mới có trạng thái `new`; nội dung thay đổi có trạng thái `updated`.
+- Sau khi nạp, hệ thống tự kích hoạt `UnifiedDocumentPipeline` để xử lý các tài liệu pending.
+- Pipeline thực hiện migrate/embedding, đảm bảo index BM25/VSM/LM, PageRank, near-duplicate và
+  phân loại, rồi đánh dấu tài liệu `indexed`.
+- Pipeline có thể chạy lại bằng lệnh `process-data`; dữ liệu vẫn ở trạng thái pending nếu lỗi,
+  không bị đánh dấu hoàn tất.
+- Dùng `AUTO_PROCESS=0` để thu thập offline rồi chạy pipeline thủ công sau.
+- Dùng `process-data --all <osUrl> <batchSize>` để chạy lại toàn bộ dữ liệu gốc trong SQLite.
+- Tập tin được Tika đọc cũng đi qua cùng cấu trúc này: crawl/import chỉ phát hiện/nhập raw,
+  còn xử lý body/title và lập index thuộc pipeline thống nhất.
 
 ---
 
@@ -133,6 +150,7 @@ và `deploy/demo-up.sh`.
 ---
 
 ## 5. Đọc sâu hơn
+- `LUONG_DU_LIEU_VA_KIEN_TRUC.md` — sơ đồ kiến trúc, luồng tạo chỉ mục và luồng truy vấn online.
 - `HANDOFF.md` — trạng thái hiện tại + các lưu ý/bug đã gặp (đọc trước khi code tiếp).
 - `BAO_CAO.md` — báo cáo đầy đủ + kết quả đo (eval, load test).
 - `API_QUERY_SERVICE.md` — hợp đồng REST của Query Service.
