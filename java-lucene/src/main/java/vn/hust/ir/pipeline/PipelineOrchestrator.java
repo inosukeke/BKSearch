@@ -43,15 +43,25 @@ public class PipelineOrchestrator {
             try {
                 StepResult result = step.execute(ctx);
                 results.put(step.id(), result);
-                if (!result.success()) failed++;
                 if ("migrate".equals(step.id()) && result.success()) migrateSucceeded = true;
+                if (!result.success()) {
+                    failed++;
+                    // Các bước sau phụ thuộc bước trước (migrate -> reindex -> pagerank/classify/dedupe),
+                    // nên dừng ngay khi một bước thất bại thay vì chạy tiếp trên dữ liệu không nhất quán.
+                    ctx.log("Bước '" + step.name() + "' thất bại: " + result.message()
+                            + " — dừng các bước còn lại.");
+                    break;
+                }
             } catch (Exception e) {
                 failed++;
                 results.put(step.id(), StepResult.failed(e.getMessage()));
                 throw e;
             }
         }
-        if (migrateSucceeded) db.markDocumentsIndexed(targets);
-        return new Summary(targets.size(), migrateSucceeded ? targets.size() : 0, failed, results);
+        // Chỉ đánh dấu đã index khi migrate thành công VÀ không có bước nào thất bại;
+        // nếu không, tài liệu phải ở lại trạng thái pending để được xử lý lại lần sau.
+        boolean indexed = migrateSucceeded && failed == 0;
+        if (indexed) db.markDocumentsIndexed(targets);
+        return new Summary(targets.size(), indexed ? targets.size() : 0, failed, results);
     }
 }

@@ -417,8 +417,7 @@ public class App {
 
     private static void generateIntro(String[] args) throws Exception {
         try (Db db = new Db(DB_PATH)) {
-            var result = new vn.hust.ir.description.IntroductionRunner()
-                    .run(db, null, vn.hust.ir.nlp.VietnameseAnalyzer.get(), List.of(), 500);
+            var result = new vn.hust.ir.description.IntroductionRunner().run(db);
             System.out.println("Introduction xong: " + result.discoveredCount() + " tai lieu moi.");
         }
     }

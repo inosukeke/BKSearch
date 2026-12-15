@@ -30,9 +30,17 @@ public class DataCatalogService {
         dataDir = DataPaths.resolve(dataDir);
         Files.createDirectories(dataDir);
         List<String[]> links = db.allLinks();
+        List<Document> allDocs = db.allDocuments();
+
+        // Gom out-links theo src_url MỘT LẦN để tránh vòng lặp O(docs × links)
+        // (trước đây mỗi document duyệt lại toàn bộ danh sách link).
+        Map<String, List<String[]>> outBySrc = new LinkedHashMap<>();
+        for (String[] edge : links) {
+            outBySrc.computeIfAbsent(edge[0], k -> new ArrayList<>()).add(edge);
+        }
 
         ArrayNode raw = mapper.createArrayNode();
-        for (Document d : db.allDocuments()) {
+        for (Document d : allDocs) {
             ObjectNode item = raw.addObject();
             item.put("url", d.url);
             item.put("format", d.docType == null ? "html" : d.docType);
@@ -42,18 +50,16 @@ public class DataCatalogService {
             item.put("published_at", d.publishedAt);
             item.put("crawled_at", d.crawledAt);
             ArrayNode out = item.putArray("out_links");
-            for (String[] edge : links) {
-                if (d.url.equals(edge[0])) {
-                    ObjectNode link = out.addObject();
-                    link.put("dest", edge[1]);
-                    link.put("anchor", edge[2]);
-                }
+            for (String[] edge : outBySrc.getOrDefault(d.url, List.of())) {
+                ObjectNode link = out.addObject();
+                link.put("dest", edge[1]);
+                link.put("anchor", edge[2]);
             }
         }
         writeJson(dataDir.resolve("raw-documents.json"), raw);
 
         Map<String, List<Document>> bySubdomain = new LinkedHashMap<>();
-        for (Document d : db.allDocuments()) {
+        for (Document d : allDocs) {
             bySubdomain.computeIfAbsent(d.subdomain == null || d.subdomain.isBlank() ? "unknown" : d.subdomain,
                     k -> new ArrayList<>()).add(d);
         }
@@ -88,6 +94,16 @@ public class DataCatalogService {
     public void exportProcessed(Db db, Path dataDir) throws Exception {
         dataDir = DataPaths.resolve(dataDir);
         Files.createDirectories(dataDir);
+
+        // Dựng out/back-links từ MỘT truy vấn allLinks() thay vì 2×N truy vấn
+        // outLinksOf()/backLinksOf() trong vòng lặp (N+1 query).
+        Map<String, LinkedHashSet<String>> outBySrc = new LinkedHashMap<>();
+        Map<String, LinkedHashSet<String>> backByDst = new LinkedHashMap<>();
+        for (String[] edge : db.allLinks()) {
+            outBySrc.computeIfAbsent(edge[0], k -> new LinkedHashSet<>()).add(edge[1]);
+            backByDst.computeIfAbsent(edge[1], k -> new LinkedHashSet<>()).add(edge[0]);
+        }
+
         ArrayNode processed = mapper.createArrayNode();
         for (Document d : db.allDocuments()) {
             ObjectNode item = processed.addObject();
@@ -97,9 +113,9 @@ public class DataCatalogService {
             item.put("content", d.content == null ? "" : d.content);
             item.put("introduction", d.introduction == null ? "" : d.introduction);
             ArrayNode out = item.putArray("out-links");
-            for (String u : db.outLinksOf(d.url)) out.add(u);
+            for (String u : outBySrc.getOrDefault(d.url, new LinkedHashSet<>())) out.add(u);
             ArrayNode backs = item.putArray("back-links");
-            for (String u : db.backLinksOf(d.url)) backs.add(u);
+            for (String u : backByDst.getOrDefault(d.url, new LinkedHashSet<>())) backs.add(u);
         }
         writeJson(dataDir.resolve("processed-documents.json"), processed);
     }

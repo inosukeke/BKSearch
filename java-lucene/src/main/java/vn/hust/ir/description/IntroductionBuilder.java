@@ -83,7 +83,9 @@ public final class IntroductionBuilder {
         if (text.length() <= 800) return text;
         String cut = text.substring(0, 800);
         int space = cut.lastIndexOf(' ');
-        if (space > 600) cut = cut.substring(0, space);
+        // Cắt tại khoảng trắng gần cuối để không cắt giữa từ; chỉ giữ nguyên khi
+        // cả đoạn không có khoảng trắng nào.
+        if (space > 0) cut = cut.substring(0, space);
         return cut.endsWith(";") ? cut.substring(0, cut.length() - 1).trim() : cut.trim();
     }
 

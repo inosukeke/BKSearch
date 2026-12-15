@@ -4,11 +4,9 @@ import vn.hust.ir.store.Db;
 import vn.hust.ir.store.Document;
 
 import java.sql.SQLException;
-import java.util.List;
 
 public class IntroductionRunner {
-    public IntroductionBuilder.Result run(Db db, Object os, Object analyzer,
-                                          List<String> indices, int batchSize) throws SQLException {
+    public IntroductionBuilder.Result run(Db db) throws SQLException {
         IntroductionBuilder.Result result =
                 new IntroductionBuilder().build(db.allDocuments(), db.allLinksWithOrder());
         db.beginBatch();

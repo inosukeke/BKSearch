@@ -20,7 +20,21 @@ public class Db implements AutoCloseable {
 
     public Db(String dbPath) throws SQLException {
         this.conn = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
+        applyPragmas();
         initSchema();
+    }
+
+    /**
+     * Bật WAL + busy_timeout: cần thiết từ khi Query Service mở nhiều kết nối SQLite
+     * (mỗi request /api/services/* mở một Db riêng) song song với các job ghi.
+     * WAL cho phép đọc trong khi đang ghi; busy_timeout tránh ném SQLITE_BUSY tức thì.
+     */
+    private void applyPragmas() throws SQLException {
+        try (Statement st = conn.createStatement()) {
+            st.execute("PRAGMA journal_mode=WAL");
+            st.execute("PRAGMA busy_timeout=5000");
+            st.execute("PRAGMA synchronous=NORMAL");
+        }
     }
 
     private void initSchema() throws SQLException {
@@ -371,8 +385,16 @@ public class Db implements AutoCloseable {
         return out;
     }
 
+    /** Như {@link #allLinks()} nhưng giữ thứ tự chèn (ORDER BY id) để introduction sinh ra ổn định. */
     public java.util.List<String[]> allLinksWithOrder() throws SQLException {
-        return allLinks();
+        java.util.List<String[]> out = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT src_url,dst_url,anchor FROM links ORDER BY id")) {
+            while (rs.next()) {
+                out.add(new String[]{rs.getString(1), rs.getString(2), rs.getString(3)});
+            }
+        }
+        return out;
     }
 
     public java.util.List<String> outLinksOf(String url) throws SQLException {

@@ -98,7 +98,12 @@ export function ServicesDrawer({ open, onClose }: Props) {
                 className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2" />
             </label>
           </div>
-          <Button disabled={busy} className="w-full" onClick={() => void start(() => triggerCrawl(maxPages, maxDepth))}>
+          <Button disabled={busy} className="w-full" onClick={() => {
+            const pages = Number.isFinite(maxPages) && maxPages > 0 ? maxPages : 100;
+            const depth = Number.isFinite(maxDepth) && maxDepth > 0 ? maxDepth : 2;
+            if (window.confirm(`Chạy crawl (tối đa ${pages} trang, độ sâu ${depth}) và ghi đè data/? Thao tác có thể mất nhiều thời gian.`))
+              void start(() => triggerCrawl(pages, depth));
+          }}>
             <RefreshCw /> Chạy Crawl & lưu data/
           </Button>
         </section>
@@ -136,8 +141,11 @@ export function ServicesDrawer({ open, onClose }: Props) {
               ))}
             </div>
           )}
-          <Button disabled={busy} className="w-full" onClick={() => void start(() =>
-            triggerProcess(scope, allSteps ? [] : selected))}>
+          <Button disabled={busy} className="w-full" onClick={() => {
+            if (scope === "all" && !window.confirm("Chạy pipeline trên TOÀN BỘ dữ liệu trong DB? Thao tác có thể mất nhiều thời gian."))
+              return;
+            void start(() => triggerProcess(scope, allSteps ? [] : selected));
+          }}>
             Chạy xử lý
           </Button>
         </section>

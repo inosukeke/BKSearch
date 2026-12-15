@@ -33,8 +33,9 @@ public class BootstrapRunner {
         }
 
         List<String> indices = List.of("documents", "documents_vsm", "documents_lm");
+        // targetDocs rỗng: orchestrator tự truy vấn theo scope (tránh quét corpus thừa một lần).
         PipelineContext ctx = new PipelineContext(db, os, VietnameseAnalyzer.get(),
-                db.allDocuments(), true, dataDir, 500, true,
+                List.of(), true, dataDir, 500, true,
                 false, null, 32, indices, System.out::println);
         var summary = new PipelineOrchestrator(PipelineRegistry.defaultRegistry())
                 .run(db, ctx, PipelineOrchestrator.Scope.all, null);

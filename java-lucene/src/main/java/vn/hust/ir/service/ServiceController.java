@@ -25,12 +25,26 @@ public class ServiceController {
     private final Path dataDir;
     private final JobManager jobs;
     private final ObjectMapper mapper = new ObjectMapper();
+    // Nếu đặt BKSEARCH_ADMIN_TOKEN thì các endpoint ghi (crawl/import/process/export)
+    // yêu cầu token; để trống (mặc định dev) thì không bật bảo vệ, giữ nguyên hành vi cũ.
+    private final String adminToken = System.getenv("BKSEARCH_ADMIN_TOKEN");
 
     public ServiceController(String dbPath, String osUrl, Path dataDir, JobManager jobs) {
         this.dbPath = dbPath;
         this.osUrl = osUrl;
         this.dataDir = dataDir;
         this.jobs = jobs;
+    }
+
+    /** Trả true (và set 401) nếu request không được phép gọi endpoint ghi. */
+    private boolean unauthorized(Context ctx) {
+        if (adminToken == null || adminToken.isBlank()) return false;
+        String header = ctx.header("Authorization");
+        String provided = header != null && header.startsWith("Bearer ")
+                ? header.substring(7).trim() : ctx.header("X-Admin-Token");
+        if (adminToken.equals(provided)) return false;
+        ctx.status(401).json(Map.of("error", "Thiếu hoặc sai admin token"));
+        return true;
     }
 
     public void mount(Javalin app) {
@@ -69,6 +83,7 @@ public class ServiceController {
     }
 
     private void crawl(Context ctx) {
+        if (unauthorized(ctx)) return;
         JsonNode body = parseBody(ctx);
         int maxPages = body.path("maxPages").asInt(100);
         int maxDepth = body.path("maxDepth").asInt(2);
@@ -88,6 +103,7 @@ public class ServiceController {
     }
 
     private void importData(Context ctx) {
+        if (unauthorized(ctx)) return;
         String id = jobs.submit("import", logger -> {
             try (Db db = new Db(dbPath)) {
                 var result = new DataCatalogService().importRaw(db, dataDir);
@@ -101,6 +117,7 @@ public class ServiceController {
     }
 
     private void process(Context ctx) {
+        if (unauthorized(ctx)) return;
         JsonNode body = parseBody(ctx);
         String scope = body.path("scope").asText("pending");
         List<String> steps = new ArrayList<>();
@@ -110,9 +127,10 @@ public class ServiceController {
         String id = jobs.submit("process", logger -> {
             try (Db db = new Db(dbPath)) {
                 OpenSearchClient os = new OpenSearchClient(osUrl);
+                // targetDocs để rỗng: PipelineOrchestrator tự truy vấn theo scope,
+                // tránh quét toàn bộ corpus hai lần mỗi lần chạy.
                 PipelineContext base = new PipelineContext(db, os, VietnameseAnalyzer.get(),
-                        scope.equals("all") ? db.allDocuments() : db.pendingDocuments(),
-                        scope.equals("all"), dataDir, 500, true,
+                        List.of(), scope.equals("all"), dataDir, 500, true,
                         false, null, 32,
                         List.of("documents", "documents_vsm", "documents_lm"), logger);
                 var result = new PipelineOrchestrator(PipelineRegistry.defaultRegistry())
@@ -126,6 +144,7 @@ public class ServiceController {
     }
 
     private void export(Context ctx) {
+        if (unauthorized(ctx)) return;
         String id = jobs.submit("export", logger -> {
             try (Db db = new Db(dbPath)) {
                 new DataCatalogService().exportAll(db, dataDir);

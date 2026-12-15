@@ -7,11 +7,11 @@ import vn.hust.ir.pipeline.StepResult;
 
 public class ExportDataStep implements PipelineStep {
     public String id() { return "export"; }
-    public String name() { return "Xuat data catalog"; }
-    public String description() { return "Xuat 4 file JSON ra thu muc data"; }
+    public String name() { return "Xuất data catalog"; }
+    public String description() { return "Xuất 4 file JSON ra thư mục data"; }
     public boolean requiresOpenSearch() { return false; }
     public StepResult execute(PipelineContext ctx) throws Exception {
         new DataCatalogService().exportAll(ctx.db(), ctx.dataDir());
-        return StepResult.ok("Da xuat 4 file JSON", ctx.db().countDocuments());
+        return StepResult.ok("Đã xuất 4 file JSON", ctx.db().countDocuments());
     }
 }

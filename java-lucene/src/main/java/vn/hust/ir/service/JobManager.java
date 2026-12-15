@@ -27,7 +27,7 @@ public class JobManager {
         String id = "job-" + sequence.getAndIncrement();
         Job job = new Job();
         jobs.put(id, job);
-        while (jobs.size() > maxHistory) jobs.remove(jobs.keySet().iterator().next());
+        evictOldTerminalJobs();
         executor.submit(() -> {
             job.status = Status.RUNNING;
             job.updatedAt = System.currentTimeMillis();
@@ -45,6 +45,20 @@ public class JobManager {
             }
         });
         return id;
+    }
+
+    /**
+     * Giữ lịch sử tối đa {@code maxHistory} job, nhưng chỉ xoá job đã kết thúc
+     * (SUCCEEDED/FAILED). Không bao giờ xoá job đang QUEUED/RUNNING khỏi map,
+     * tránh việc GET /jobs/{id} trả 404 trong khi job vẫn đang chạy.
+     */
+    private void evictOldTerminalJobs() {
+        if (jobs.size() <= maxHistory) return;
+        Iterator<Map.Entry<String, Job>> it = jobs.entrySet().iterator();
+        while (jobs.size() > maxHistory && it.hasNext()) {
+            Status s = it.next().getValue().status;
+            if (s == Status.SUCCEEDED || s == Status.FAILED) it.remove();
+        }
     }
 
     public synchronized JobInfo get(String id) {
