@@ -7,6 +7,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Lưu trữ metadata bằng SQLite (cùng schema với bản Python để dễ so sánh).
@@ -35,7 +37,15 @@ public class Db implements AutoCloseable {
                     published_at TEXT,
                     crawled_at   TEXT,
                     updated_at   TEXT,
-                    status       TEXT
+                    status       TEXT,
+                    introduction TEXT
+                )""");
+            addColumnIfMissing("documents", "introduction", "TEXT");
+            st.execute("""
+                CREATE TABLE IF NOT EXISTS system_state (
+                    key        TEXT PRIMARY KEY,
+                    value      TEXT,
+                    updated_at TEXT
                 )""");
             st.execute("""
                 CREATE TABLE IF NOT EXISTS files (
@@ -59,6 +69,16 @@ public class Db implements AutoCloseable {
             st.execute("CREATE INDEX IF NOT EXISTS idx_links_src ON links(src_url)");
             st.execute("CREATE INDEX IF NOT EXISTS idx_links_dst ON links(dst_url)");
         }
+    }
+
+    private void addColumnIfMissing(String table, String column, String type) throws SQLException {
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
+                while (rs.next()) if (column.equalsIgnoreCase(rs.getString("name"))) return;
+            }
+            try (Statement st = conn.createStatement()) {
+                st.executeUpdate("ALTER TABLE " + table + " ADD COLUMN " + column + " " + type);
+            }
     }
 
     /**
@@ -118,12 +138,14 @@ public class Db implements AutoCloseable {
         try (Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery(
                  "SELECT url,title,content,content_hash,doc_type,subdomain,"
-                 + "published_at,crawled_at FROM documents "
+                 + "published_at,crawled_at,introduction FROM documents "
                  + "WHERE status IN ('new','updated') OR status IS NULL")) {
             while (rs.next()) {
-                out.add(new Document(rs.getString(1), rs.getString(2), rs.getString(3),
+                Document d = new Document(rs.getString(1), rs.getString(2), rs.getString(3),
                         rs.getString(4), rs.getString(5), rs.getString(6),
-                        rs.getString(7), rs.getString(8)));
+                        rs.getString(7), rs.getString(8));
+                d.introduction = rs.getString(9);
+                out.add(d);
             }
         }
         return out;
@@ -208,11 +230,13 @@ public class Db implements AutoCloseable {
         try (Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery(
                  "SELECT url,title,content,content_hash,doc_type,subdomain,"
-                 + "published_at,crawled_at FROM documents")) {
+                 + "published_at,crawled_at,introduction FROM documents")) {
             while (rs.next()) {
-                out.add(new Document(rs.getString(1), rs.getString(2), rs.getString(3),
+                Document d = new Document(rs.getString(1), rs.getString(2), rs.getString(3),
                         rs.getString(4), rs.getString(5), rs.getString(6),
-                        rs.getString(7), rs.getString(8)));
+                        rs.getString(7), rs.getString(8));
+                d.introduction = rs.getString(9);
+                out.add(d);
             }
         }
         return out;
@@ -239,11 +263,140 @@ public class Db implements AutoCloseable {
         }
     }
 
+    public int countPending() throws SQLException {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT COUNT(*) FROM documents WHERE status IN ('new','updated') OR status IS NULL")) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
     public int countFiles() throws SQLException {
         try (Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM files")) {
             return rs.next() ? rs.getInt(1) : 0;
         }
+    }
+
+    public String getState(String key) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT value FROM system_state WHERE key=?")) {
+            ps.setString(1, key);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
+    }
+
+    public void setState(String key, String value) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO system_state (key,value,updated_at) VALUES (?,?,?) "
+                + "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at")) {
+            ps.setString(1, key);
+            ps.setString(2, value);
+            ps.setString(3, Instant.now().toString());
+            ps.executeUpdate();
+        }
+    }
+
+    public Document findDocumentByUrl(String url) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT url,title,content,content_hash,doc_type,subdomain,"
+                + "published_at,crawled_at,introduction FROM documents WHERE url=?")) {
+            ps.setString(1, url);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return null;
+                Document d = new Document(rs.getString(1), rs.getString(2), rs.getString(3),
+                        rs.getString(4), rs.getString(5), rs.getString(6),
+                        rs.getString(7), rs.getString(8));
+                d.introduction = rs.getString(9);
+                return d;
+            }
+        }
+    }
+
+    public void updateIntroduction(String url, String introduction) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE documents SET introduction=? WHERE url=?")) {
+            ps.setString(1, introduction == null ? "" : introduction);
+            ps.setString(2, url);
+            ps.executeUpdate();
+        }
+    }
+
+    public boolean insertDiscoveredIfMissing(Document d) throws SQLException {
+        if (d == null || d.url == null || d.url.isBlank()) return false;
+        if (findDocumentByUrl(d.url) != null) return false;
+        String now = Instant.now().toString();
+        String hash = d.contentHash;
+        if (hash == null || hash.isBlank()) {
+            hash = vn.hust.ir.ingest.RawDocument.sha256(
+                    d.url + "\n" + (d.introduction == null ? "" : d.introduction));
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO documents (url,title,content,content_hash,doc_type,subdomain,"
+                + "published_at,crawled_at,updated_at,status,introduction) "
+                + "VALUES (?,?,?,?,?,?,?,?,?,?,?)")) {
+            ps.setString(1, d.url);
+            ps.setString(2, d.title == null ? "" : d.title);
+            ps.setString(3, d.content == null ? "" : d.content);
+            ps.setString(4, hash);
+            ps.setString(5, d.docType == null ? "html" : d.docType);
+            ps.setString(6, d.subdomain);
+            ps.setString(7, d.publishedAt);
+            ps.setString(8, d.crawledAt != null ? d.crawledAt : now);
+            ps.setString(9, now);
+            ps.setString(10, "new");
+            ps.setString(11, d.introduction == null ? "" : d.introduction);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    public record DocumentStatus(Document document, String status, String updatedAt) {}
+
+    public java.util.List<DocumentStatus> allDocumentsWithStatus() throws SQLException {
+        java.util.List<DocumentStatus> out = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                 "SELECT url,title,content,content_hash,doc_type,subdomain,"
+                 + "published_at,crawled_at,introduction,status,updated_at FROM documents")) {
+            while (rs.next()) {
+                Document d = new Document(rs.getString(1), rs.getString(2), rs.getString(3),
+                        rs.getString(4), rs.getString(5), rs.getString(6),
+                        rs.getString(7), rs.getString(8));
+                d.introduction = rs.getString(9);
+                out.add(new DocumentStatus(d, rs.getString(10), rs.getString(11)));
+            }
+        }
+        return out;
+    }
+
+    public java.util.List<String[]> allLinksWithOrder() throws SQLException {
+        return allLinks();
+    }
+
+    public java.util.List<String> outLinksOf(String url) throws SQLException {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT DISTINCT dst_url FROM links WHERE src_url=? ORDER BY id")) {
+            ps.setString(1, url);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.add(rs.getString(1));
+            }
+        }
+        return new ArrayList<>(out);
+    }
+
+    public java.util.List<String> backLinksOf(String url) throws SQLException {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT DISTINCT src_url FROM links WHERE dst_url=? ORDER BY id")) {
+            ps.setString(1, url);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.add(rs.getString(1));
+            }
+        }
+        return new ArrayList<>(out);
     }
 
     /** In thống kê subdomain (top N) — phục vụ lab đếm miền con / kiểm tra crawl. */

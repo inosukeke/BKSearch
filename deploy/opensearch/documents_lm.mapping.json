@@ -57,6 +57,16 @@
         "analyzer": "vi_seg",
         "similarity": "lm"
       },
+      "introduction": {
+        "type": "text",
+        "analyzer": "vi_fold",
+        "similarity": "lm"
+      },
+      "introduction_seg": {
+        "type": "text",
+        "analyzer": "vi_seg",
+        "similarity": "lm"
+      },
       "anchor_text": {
         "type": "text",
         "analyzer": "vi_fold",

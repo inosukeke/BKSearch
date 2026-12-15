@@ -47,6 +47,14 @@
         "type": "text",
         "analyzer": "vi_seg"
       },
+      "introduction": {
+        "type": "text",
+        "analyzer": "vi_fold"
+      },
+      "introduction_seg": {
+        "type": "text",
+        "analyzer": "vi_seg"
+      },
       "anchor_text": {
         "type": "text",
         "analyzer": "vi_fold"

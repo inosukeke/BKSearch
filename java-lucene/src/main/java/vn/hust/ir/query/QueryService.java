@@ -36,6 +36,7 @@ public class QueryService {
     private final String baseIndex;
     private final SearchEngine engine;
     private final Metrics metrics = new Metrics();   // S4.2: đo QPS + độ trễ cho Prometheus
+    private final vn.hust.ir.service.JobManager jobs = new vn.hust.ir.service.JobManager();
 
     public QueryService(String osUrl, String baseIndex) {
         this.osUrl = osUrl;
@@ -73,6 +74,11 @@ public class QueryService {
 
     public Javalin build() {
         Javalin app = Javalin.create(cfg -> cfg.showJavalinBanner = false);
+        String dbPath = System.getenv().getOrDefault("DB_PATH", "data/hust.db");
+        String dataDir = System.getenv().getOrDefault("BKSEARCH_DATA_DIR",
+                vn.hust.ir.dataio.DataPaths.resolve().toString());
+        new vn.hust.ir.service.ServiceController(dbPath, osUrl,
+                java.nio.file.Path.of(dataDir), jobs).mount(app);
         // S4.2: đo mọi request (bỏ qua chính /metrics để không tự đếm scrape).
         app.before(ctx -> {
             ctx.attribute("t0", System.nanoTime());

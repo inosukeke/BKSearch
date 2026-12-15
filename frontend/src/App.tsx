@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Moon, Sun, Loader2, Lightbulb } from "lucide-react";
+import { Moon, Sun, Loader2, Lightbulb, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchBar } from "@/components/SearchBar";
 import { ResultCard } from "@/components/ResultCard";
@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import { useTheme } from "@/hooks/useTheme";
 import { search, ApiError } from "@/lib/api";
 import type { Filters, Ranker, SearchHit, SearchResponse } from "@/types";
+import { ServicesDrawer } from "@/components/ServicesDrawer";
 
 const PAGE_SIZE = 10;
 const EXAMPLES = ["tuyển sinh", "học bổng", "lịch thi", "chương trình đào tạo", "nghiên cứu khoa học"];
@@ -50,6 +51,7 @@ export default function App() {
   const [error, setError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const bootRef = useRef(false);
+  const [servicesOpen, setServicesOpen] = useState(false);
 
   const run = useCallback(
     async (q: string, p: number, f: Filters, r: Ranker, rr: boolean, append: boolean) => {
@@ -156,11 +158,19 @@ export default function App() {
       {theme === "dark" ? <Sun /> : <Moon />}
     </Button>
   );
+  const serviceBtn = (
+    <Button variant="ghost" size="sm" onClick={() => setServicesOpen(true)} className="gap-2 rounded-lg">
+      <Wrench className="size-4" /> Dịch vụ
+    </Button>
+  );
 
   if (hero) {
     return (
       <div className="campus-shell">
-        <div className="absolute right-4 top-4 z-10 sm:right-6 sm:top-6">{themeBtn}</div>
+        <div className="absolute right-4 top-4 z-10 flex items-center gap-1 sm:right-6 sm:top-6">
+          {serviceBtn}{themeBtn}
+        </div>
+        <ServicesDrawer open={servicesOpen} onClose={() => setServicesOpen(false)} />
         {USE_MOCK && (
           <div className="absolute left-4 top-4 z-10 rounded-md bg-highlight/90 px-2.5 py-1 text-xs font-medium text-highlight-foreground sm:left-6 sm:top-6">
             Mock data
@@ -266,9 +276,11 @@ export default function App() {
               onRerankChange={onRerank}
             />
           </div>
+          {serviceBtn}
           {themeBtn}
         </div>
       </header>
+      <ServicesDrawer open={servicesOpen} onClose={() => setServicesOpen(false)} />
 
       <main className="mx-auto max-w-[1080px] px-4 py-6 sm:px-6">
         <div className="flex flex-col gap-8 md:flex-row md:items-start">

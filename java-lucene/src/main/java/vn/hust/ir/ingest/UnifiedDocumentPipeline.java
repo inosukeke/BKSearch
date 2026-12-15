@@ -54,41 +54,20 @@ public class UnifiedDocumentPipeline {
 
     /** Chạy pipeline trên dữ liệu pending hoặc toàn bộ dữ liệu gốc trong SQLite. */
     public Summary run(Db db, boolean allDocuments) throws Exception {
-        List<Document> pending = allDocuments
-                ? db.allDocuments()
-                : db.pendingDocuments();
+        List<Document> pending = allDocuments ? db.allDocuments() : db.pendingDocuments();
         if (pending.isEmpty()) return new Summary(0, 0, 0);
-
         OpenSearchClient os = new OpenSearchClient(osUrl);
-        ensurePrimaryIndex(os);
-
-        Migrator.Result migration = new Migrator("", osUrl, "documents", batchSize, writePg,
-                embed, embedUrl, embedBatch).runDocuments(pending);
-        if (migration.failed() > 0) {
-            throw new IllegalStateException("Bulk migrate không hoàn tất.");
-        }
-
-        ensureRankerIndex(os, "documents_vsm", "documents_vsm.mapping.json");
-        ensureRankerIndex(os, "documents_lm", "documents_lm.mapping.json");
-        os.reindex("documents", "documents_vsm");
-        os.reindex("documents", "documents_lm");
-
         List<String> indices = List.of("documents", "documents_vsm", "documents_lm");
-
-        var pageRank = new PageRankRunner().run(db, os, VietnameseAnalyzer.get(), indices,
-                0.85, 100, 1e-6, batchSize);
-        ensureBulkUpdatesSucceeded(pageRank.perIndex(), "PageRank");
-        var dedupe = new NearDuplicateRunner().run(db, os, indices,
-                3, 128, 0x9E3779B97F4A7C15L, 16, 0.70, batchSize);
-        ensureBulkUpdatesSucceeded(dedupe.perIndex(), "Near-duplicate");
-        var classify = new ClassifyRunner().run(db, os, VietnameseAnalyzer.get(), indices, batchSize);
-        ensureBulkUpdatesSucceeded(classify.perIndex(), "Classification");
-
-        os.refresh("documents");
-        for (String index : indices) os.refresh(index);
-
-        db.markDocumentsIndexed(pending);
-        return new Summary(pending.size(), pending.size(), 0);
+        var ctx = new vn.hust.ir.pipeline.PipelineContext(
+                db, os, VietnameseAnalyzer.get(), pending, allDocuments,
+                vn.hust.ir.dataio.DataPaths.resolve(), batchSize, writePg, embed,
+                embedUrl, embedBatch, indices, null);
+        var orchestrator = new vn.hust.ir.pipeline.PipelineOrchestrator(
+                vn.hust.ir.pipeline.PipelineRegistry.defaultRegistry());
+        var result = orchestrator.run(db, ctx, allDocuments
+                ? vn.hust.ir.pipeline.PipelineOrchestrator.Scope.all
+                : vn.hust.ir.pipeline.PipelineOrchestrator.Scope.pending, null);
+        return new Summary(result.pending(), result.indexed(), result.failed());
     }
 
     private void ensureRankerIndex(OpenSearchClient os, String index, String mappingFile)

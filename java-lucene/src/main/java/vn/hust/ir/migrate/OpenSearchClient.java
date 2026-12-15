@@ -31,6 +31,8 @@ public class OpenSearchClient {
                 .connectTimeout(Duration.ofSeconds(10)).build();
     }
 
+    public String baseUrl() { return base; }
+
     public boolean indexExists(String index) throws Exception {
         HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/" + index))
                 .method("HEAD", HttpRequest.BodyPublishers.noBody()).build();

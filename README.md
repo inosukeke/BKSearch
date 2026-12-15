@@ -3,6 +3,56 @@
 Hệ thống thu thập dữ liệu từ `hust.edu.vn`, lưu dữ liệu gốc vào SQLite, xử lý và
 lập chỉ mục trên OpenSearch, sau đó cung cấp API tìm kiếm và giao diện React.
 
+Phiên bản hiện có thêm pipeline mô-đun, sinh `introduction` từ đồ thị outlink,
+catalog JSON trong thư mục `data/`, dịch vụ điều khiển chạy nền và deploy backend/
+frontend tách biệt.
+
+## Khởi động nhanh bằng Docker
+
+### Deploy backend
+
+Backend Compose dựng OpenSearch, PostgreSQL, Dashboards và backend container.
+Lần deploy đầu tiên sẽ tạo SQLite, nạp `data/raw-documents.json`, chạy pipeline đầy
+đủ và đánh dấu trạng thái bootstrap đã hoàn tất. Các lần deploy tiếp theo sẽ bỏ qua
+bootstrap nếu DB và index đều đã sẵn sàng.
+
+```powershell
+Set-Location D:\Projects\BKSearch
+powershell -ExecutionPolicy Bypass -File deploy\deploy-backend.ps1
+```
+
+Hoặc chạy trên Linux/macOS/WSL:
+
+```bash
+cd deploy
+bash deploy-backend.sh
+```
+
+Kiểm tra backend:
+
+```text
+http://127.0.0.1:7070/healthz
+http://127.0.0.1:7070/api/services/status
+```
+
+### Deploy frontend
+
+Frontend chỉ build và chạy trên máy host; lệnh này không thay đổi Docker/backend:
+
+```powershell
+Set-Location D:\Projects\BKSearch
+powershell -ExecutionPolicy Bypass -File deploy\deploy-frontend.ps1
+```
+
+Hoặc:
+
+```bash
+cd deploy
+bash deploy-frontend.sh
+```
+
+Mở `http://127.0.0.1:5173`. Frontend mặc định gọi API tại backend `:7070`.
+
 ## Yêu cầu
 
 - JDK 21 trở lên
@@ -169,3 +219,52 @@ pipeline, khởi động Embedding Service và đặt `EMBED_URL` trước khi c
 $env:EMBED_URL = "http://localhost:8000"
 & $JAVA -jar target\hust-search.jar process-data --all http://localhost:9200 500
 ```
+
+## 5. Thư mục dữ liệu chuẩn
+
+Repository theo dõi catalog dữ liệu tại `data/`:
+
+- `websites.json` — tổng hợp website và số tài liệu.
+- `pages.json` — metadata từng trang.
+- `raw-documents.json` — corpus thô dùng nạp lần đầu khi bootstrap.
+- `processed-documents.json` — tài liệu đã xử lý với các trường:
+  `url`, `format`, `title`, `content`, `introduction`, `out-links`, `back-links`.
+
+Các file này có thể đọc/ghi bằng CLI:
+
+```powershell
+Set-Location D:\Projects\BKSearch\java-lucene
+& $JAVA -jar target\hust-search.jar import-data
+& $JAVA -jar target\hust-search.jar generate-intro
+& $JAVA -jar target\hust-search.jar export-data
+```
+
+`BKSEARCH_DATA_DIR` có thể được dùng để trỏ tới thư mục catalog khác. Mặc định,
+ứng dụng dùng `../data` khi chạy từ `java-lucene/` và `/app/data` trong container.
+
+## 6. Điều khiển pipeline và dữ liệu từ giao diện
+
+Nút **Dịch vụ** cạnh nút đổi theme mở bảng điều khiển gồm:
+
+- Crawl lại dữ liệu và lưu catalog JSON.
+- Nạp `raw-documents.json` vào SQLite.
+- Chạy toàn bộ pipeline hoặc chọn từng bước.
+- Chọn phạm vi dữ liệu mới nạp/pending hoặc toàn bộ DB.
+- Xuất dữ liệu ra cả 4 file trong `data/`.
+
+Các bước pipeline mô-đun theo thứ tự chuẩn:
+
+`introduction` → `migrate` → `ranker-indices` → `pagerank` → `dedupe` →
+`classify` → `export`.
+
+Tác vụ chạy nền có `jobId`; giao diện polling trạng thái `QUEUED`, `RUNNING`,
+`SUCCEEDED` hoặc `FAILED` qua `/api/services/jobs/{id}`.
+
+Các endpoint chính:
+
+- `GET /api/services/status`
+- `POST /api/services/crawl`
+- `POST /api/services/import`
+- `POST /api/services/process`
+- `POST /api/services/export`
+- `GET /api/services/jobs/{id}`

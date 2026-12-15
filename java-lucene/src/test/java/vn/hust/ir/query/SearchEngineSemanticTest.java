@@ -41,13 +41,16 @@ class SearchEngineSemanticTest {
 
     private void startOpenSearch() throws IOException {
         os = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        os.createContext("/documents/_search", ex -> {
+        com.sun.net.httpserver.HttpHandler handler = ex -> {
             String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String resp = body.contains("\"knn\"")
                     ? hits(hit("B", 0.9), hit("C", 0.8))   // k-NN: B, C
                     : hits(hit("A", 5.0), hit("B", 4.0));   // BM25: A, B
             write(ex, 200, resp);
-        });
+        };
+        os.createContext("/documents/_search", handler);
+        os.createContext("/documents_vsm/_search", handler);
+        os.createContext("/documents_lm/_search", handler);
         os.start();
     }
 

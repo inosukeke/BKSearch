@@ -46,6 +46,13 @@ export function ResultCard({ hit, index }: Props) {
         dangerouslySetInnerHTML={{ __html: sanitizeSnippet(hit.snippet || "") }}
       />
 
+      {hit.introduction && (
+        <p className="mt-2 max-w-[62ch] text-[0.875rem] leading-relaxed text-muted-foreground">
+          <span className="mr-1.5 font-semibold text-foreground/75">Giới thiệu:</span>
+          {hit.introduction}
+        </p>
+      )}
+
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         {hit.category && <Badge variant="default">{hit.category}</Badge>}
         {hit.doc_type && <Badge variant="secondary">{hit.doc_type}</Badge>}

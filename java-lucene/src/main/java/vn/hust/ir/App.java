@@ -25,10 +25,13 @@ import vn.hust.ir.store.Db;
  */
 public class App {
 
-    static final String DB_PATH = "data/hust.db";
+    static String DB_PATH = "data/hust.db";
     static final Path INDEX_DIR = Path.of("data", "index");
 
     public static void main(String[] args) throws Exception {
+        DB_PATH = System.getenv().getOrDefault("DB_PATH", "data/hust.db");
+        Path dataDir = vn.hust.ir.dataio.DataPaths.resolve();
+        Files.createDirectories(dataDir);
         if (args.length == 0) { usage(); return; }
         Files.createDirectories(Path.of("data"));
         switch (args[0]) {
@@ -48,6 +51,10 @@ public class App {
             case "dedupe"   -> dedupe(args);
             case "classify" -> classify(args);
             case "eval-run" -> evalRun(args);
+            case "import-data" -> importData(args);
+            case "export-data" -> exportData(args);
+            case "generate-intro" -> generateIntro(args);
+            case "bootstrap-and-serve" -> bootstrapAndServe(args);
             default         -> usage();
         }
     }
@@ -391,6 +398,45 @@ public class App {
         catch (NumberFormatException e) { return def; }
     }
 
+    private static void importData(String[] args) throws Exception {
+        Path dataDir = vn.hust.ir.dataio.DataPaths.resolve();
+        try (Db db = new Db(DB_PATH)) {
+            var result = new vn.hust.ir.dataio.DataCatalogService().importRaw(db, dataDir);
+            System.out.printf("Imported raw data: seen=%d inserted=%d updated=%d unchanged=%d links=%d%n",
+                    result.seen(), result.inserted(), result.updated(), result.unchanged(), result.links());
+        }
+    }
+
+    private static void exportData(String[] args) throws Exception {
+        Path dataDir = vn.hust.ir.dataio.DataPaths.resolve();
+        try (Db db = new Db(DB_PATH)) {
+            new vn.hust.ir.dataio.DataCatalogService().exportAll(db, dataDir);
+            System.out.println("Da xuat 4 file JSON vao " + dataDir.toAbsolutePath());
+        }
+    }
+
+    private static void generateIntro(String[] args) throws Exception {
+        try (Db db = new Db(DB_PATH)) {
+            var result = new vn.hust.ir.description.IntroductionRunner()
+                    .run(db, null, vn.hust.ir.nlp.VietnameseAnalyzer.get(), List.of(), 500);
+            System.out.println("Introduction xong: " + result.discoveredCount() + " tai lieu moi.");
+        }
+    }
+
+    private static void bootstrapAndServe(String[] args) throws Exception {
+        int port = arg(args, 1, 7070);
+        String osUrl = System.getenv().getOrDefault("OPENSEARCH_URL", "http://localhost:9200");
+        Path dataDir = vn.hust.ir.dataio.DataPaths.resolve();
+        Files.createDirectories(dataDir);
+        try (Db db = new Db(DB_PATH)) {
+            var result = new vn.hust.ir.service.BootstrapRunner()
+                    .ensureInitialized(db, osUrl, dataDir);
+            System.out.println("[Bootstrap] " + result.message());
+        }
+        new vn.hust.ir.query.QueryService(osUrl, "documents").start(port);
+        Thread.currentThread().join();
+    }
+
     private static void usage() {
         System.out.println("""
             HUST Search (Java + Lucene + Tika)
@@ -413,6 +459,10 @@ public class App {
               dedupe [osUrl]               phát hiện near-duplicate (MinHash/LSH) → ghi dup_group (S3.2)
               classify [osUrl]             phân lớp Naïve Bayes → ghi category + báo cáo P/R/F1 (S3.4)
               eval-run [osUrl] [index] [k] chạy bộ đánh giá 3 ranker BM25/VSM/LM (S1.7)
+              import-data                  nhập data/raw-documents.json vào SQLite
+              export-data                  xuat 4 file JSON ra thu muc data/
+              generate-intro               sinh introduction va back-links tu outlinks
+              bootstrap-and-serve [port]   bootstrap idempotent roi mo Query Service
             """);
     }
 }

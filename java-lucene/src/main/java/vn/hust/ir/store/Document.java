@@ -10,6 +10,7 @@ public class Document {
     public String subdomain;
     public String publishedAt;
     public String crawledAt;
+    public String introduction;
 
     public Document() {}
 
@@ -23,5 +24,6 @@ public class Document {
         this.subdomain = subdomain;
         this.publishedAt = publishedAt;
         this.crawledAt = crawledAt;
+        this.introduction = "";
     }
 }

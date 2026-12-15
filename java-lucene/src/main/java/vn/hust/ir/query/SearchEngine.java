@@ -61,7 +61,7 @@ public class SearchEngine {
     public static final int DEFAULT_RERANK_TOP_K = 30;
 
     private static final List<String> SOURCE_FIELDS =
-            List.of("url", "title", "content", "doc_type", "subdomain", "category");
+            List.of("url", "title", "content", "introduction", "doc_type", "subdomain", "category");
 
     /** Field dùng làm facet (S3.4) — trả aggregation terms cho UI lọc. */
     static final List<String> FACET_FIELDS = List.of("category", "doc_type", "subdomain");
@@ -593,10 +593,12 @@ public class SearchEngine {
             hit.doc_type = src.path("doc_type").asText("");
             hit.subdomain = src.path("subdomain").asText("");
             hit.category = src.path("category").asText("");
+            hit.introduction = src.path("introduction").asText("");
             hit.score = h.path("_score").asDouble(0);
             String content = src.path("content").asText("");
-            hit.snippet = extractSnippet(h, content);
-            list.add(new Cand(hit.url, hit, rerankText(hit.title, content)));
+            hit.snippet = extractSnippet(h, content, hit.introduction);
+            list.add(new Cand(hit.url, hit, rerankText(hit.title,
+                    content.isBlank() ? hit.introduction : content)));
         }
         return list;
     }
@@ -613,16 +615,19 @@ public class SearchEngine {
      * Snippet đa fragment: gom highlight title + content (Hoa tiêu-style), thay '_'→' '.
      * Không có highlight → cắt đầu content.
      */
-    private String extractSnippet(JsonNode hit, String content) {
+    private String extractSnippet(JsonNode hit, String content, String introduction) {
         java.util.ArrayList<String> parts = new java.util.ArrayList<>();
         collectHighlight(hit.path("highlight").path(QueryParser.TITLE_FIELD), parts);
         collectHighlight(hit.path("highlight").path(QueryParser.CONTENT_FIELD), parts);
+        collectHighlight(hit.path("highlight").path("introduction_seg"), parts);
         if (!parts.isEmpty()) {
             String joined = String.join(" … ", parts);
             return joined.length() > 280 ? joined.substring(0, 280) + "…" : joined;
         }
-        if (content.length() > 180) return content.substring(0, 180) + "…";
-        return content;
+        String fallback = content;
+        if (fallback == null || fallback.isBlank()) fallback = introduction == null ? "" : introduction;
+        if (fallback.length() > 180) return fallback.substring(0, 180) + "…";
+        return fallback;
     }
 
     private void collectHighlight(JsonNode fragments, java.util.List<String> out) {

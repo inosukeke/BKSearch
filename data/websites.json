@@ -1,0 +1,271 @@
+[ {
+  "domain" : "hust.edu.vn",
+  "document_count" : 512,
+  "page_count" : 512,
+  "last_crawled_at" : "2026-12-15T17:36:41.075491455Z"
+}, {
+  "domain" : "e.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:39.391734675Z"
+}, {
+  "domain" : "work.hust.edu.vn",
+  "document_count" : 3,
+  "page_count" : 3,
+  "last_crawled_at" : "2026-12-15T17:36:39.812828935Z"
+}, {
+  "domain" : "svbk.hust.edu.vn",
+  "document_count" : 273,
+  "page_count" : 273,
+  "last_crawled_at" : "2026-12-15T17:36:40.980276969Z"
+}, {
+  "domain" : "mail.hust.edu.vn",
+  "document_count" : 2,
+  "page_count" : 2,
+  "last_crawled_at" : "2026-12-15T17:36:40.557950783Z"
+}, {
+  "domain" : "ctt-sis.hust.edu.vn",
+  "document_count" : 4,
+  "page_count" : 4,
+  "last_crawled_at" : "2026-12-15T17:36:40.247825723Z"
+}, {
+  "domain" : "library.hust.edu.vn",
+  "document_count" : 575,
+  "page_count" : 575,
+  "last_crawled_at" : "2026-12-15T17:36:41.028399548Z"
+}, {
+  "domain" : "bulletin.hust.edu.vn",
+  "document_count" : 2,
+  "page_count" : 2,
+  "last_crawled_at" : "2026-12-15T17:36:40.206559897Z"
+}, {
+  "domain" : "csv.hust.edu.vn",
+  "document_count" : 31,
+  "page_count" : 31,
+  "last_crawled_at" : "2026-12-15T17:36:40.364317053Z"
+}, {
+  "domain" : "ctt-daotao.hust.edu.vn",
+  "document_count" : 25,
+  "page_count" : 25,
+  "last_crawled_at" : "2026-12-15T17:36:40.232698898Z"
+}, {
+  "domain" : "jst.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:39.406370243Z"
+}, {
+  "domain" : "ctsv.hust.edu.vn",
+  "document_count" : 3,
+  "page_count" : 3,
+  "last_crawled_at" : "2026-12-15T17:36:40.557795019Z"
+}, {
+  "domain" : "sdh.hust.edu.vn",
+  "document_count" : 227,
+  "page_count" : 227,
+  "last_crawled_at" : "2026-12-15T17:36:40.878222114Z"
+}, {
+  "domain" : "smse.hust.edu.vn",
+  "document_count" : 205,
+  "page_count" : 205,
+  "last_crawled_at" : "2026-12-15T17:36:40.931540502Z"
+}, {
+  "domain" : "sme.hust.edu.vn",
+  "document_count" : 175,
+  "page_count" : 175,
+  "last_crawled_at" : "2026-12-15T17:36:40.927817866Z"
+}, {
+  "domain" : "dkhsdh.hust.edu.vn",
+  "document_count" : 2,
+  "page_count" : 2,
+  "last_crawled_at" : "2026-12-15T17:36:40.679381420Z"
+}, {
+  "domain" : "scls.hust.edu.vn",
+  "document_count" : 119,
+  "page_count" : 119,
+  "last_crawled_at" : "2026-12-15T17:36:40.435434833Z"
+}, {
+  "domain" : "fintech.hust.edu.vn",
+  "document_count" : 40,
+  "page_count" : 40,
+  "last_crawled_at" : "2026-12-15T17:36:40.436521912Z"
+}, {
+  "domain" : "soict.hust.edu.vn",
+  "document_count" : 83,
+  "page_count" : 83,
+  "last_crawled_at" : "2026-12-15T17:36:40.440139998Z"
+}, {
+  "domain" : "fpt.hust.edu.vn",
+  "document_count" : 65,
+  "page_count" : 65,
+  "last_crawled_at" : "2026-12-15T17:36:40.443455171Z"
+}, {
+  "domain" : "seee.hust.edu.vn",
+  "document_count" : 24,
+  "page_count" : 24,
+  "last_crawled_at" : "2026-12-15T17:36:40.444324808Z"
+}, {
+  "domain" : "sep.hust.edu.vn",
+  "document_count" : 215,
+  "page_count" : 215,
+  "last_crawled_at" : "2026-12-15T17:36:40.942117098Z"
+}, {
+  "domain" : "icea.hust.edu.vn",
+  "document_count" : 2,
+  "page_count" : 2,
+  "last_crawled_at" : "2026-12-15T17:36:39.898923352Z"
+}, {
+  "domain" : "sem.hust.edu.vn",
+  "document_count" : 57,
+  "page_count" : 57,
+  "last_crawled_at" : "2026-12-15T17:36:40.480732201Z"
+}, {
+  "domain" : "dtlt.hust.edu.vn",
+  "document_count" : 2,
+  "page_count" : 2,
+  "last_crawled_at" : "2026-12-15T17:36:39.905992587Z"
+}, {
+  "domain" : "fami.hust.edu.vn",
+  "document_count" : 103,
+  "page_count" : 103,
+  "last_crawled_at" : "2026-12-15T17:36:40.558799260Z"
+}, {
+  "domain" : "qldt.hust.edu.vn",
+  "document_count" : 13,
+  "page_count" : 13,
+  "last_crawled_at" : "2026-12-15T17:36:40.480906893Z"
+}, {
+  "domain" : "sofl.hust.edu.vn",
+  "document_count" : 69,
+  "page_count" : 69,
+  "last_crawled_at" : "2026-12-15T17:36:40.946002858Z"
+}, {
+  "domain" : "sami.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:39.891464658Z"
+}, {
+  "domain" : "fed.hust.edu.vn",
+  "document_count" : 24,
+  "page_count" : 24,
+  "last_crawled_at" : "2026-12-15T17:36:40.952069464Z"
+}, {
+  "domain" : "research.hust.edu.vn",
+  "document_count" : 58,
+  "page_count" : 58,
+  "last_crawled_at" : "2026-12-15T17:36:40.974450591Z"
+}, {
+  "domain" : "ai4life.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:39.903275949Z"
+}, {
+  "domain" : "tuyendung.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.200965176Z"
+}, {
+  "domain" : "www.hust.edu.vn",
+  "document_count" : 49,
+  "page_count" : 49,
+  "last_crawled_at" : "2026-12-15T17:36:41.074062424Z"
+}, {
+  "domain" : "libopac.hust.edu.vn",
+  "document_count" : 8,
+  "page_count" : 8,
+  "last_crawled_at" : "2026-12-15T17:36:40.889680041Z"
+}, {
+  "domain" : "dlib.hust.edu.vn",
+  "document_count" : 3,
+  "page_count" : 3,
+  "last_crawled_at" : "2026-12-15T17:36:40.386432174Z"
+}, {
+  "domain" : "en.hust.edu.vn",
+  "document_count" : 2,
+  "page_count" : 2,
+  "last_crawled_at" : "2026-12-15T17:36:40.942155430Z"
+}, {
+  "domain" : "0-ieeexplore-ieee-org.libopac.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.380090580Z"
+}, {
+  "domain" : "0-portal-igpublish-com.libopac.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.384276642Z"
+}, {
+  "domain" : "ts.hust.edu.vn",
+  "document_count" : 8,
+  "page_count" : 8,
+  "last_crawled_at" : "2026-12-15T17:36:41.069046199Z"
+}, {
+  "domain" : "feed.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.420471016Z"
+}, {
+  "domain" : "ihere.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.420522576Z"
+}, {
+  "domain" : "bkoffice.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.435563704Z"
+}, {
+  "domain" : "bksign.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.435573339Z"
+}, {
+  "domain" : "aist.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.448037947Z"
+}, {
+  "domain" : "chemeng.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.448051665Z"
+}, {
+  "domain" : "icech.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.477344753Z"
+}, {
+  "domain" : "ctt.hust.edu.vn",
+  "document_count" : 3,
+  "page_count" : 3,
+  "last_crawled_at" : "2026-12-15T17:36:40.846970278Z"
+}, {
+  "domain" : "0-www-proquest-com.libopac.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.707353534Z"
+}, {
+  "domain" : "0-journals-sagepub-com.libopac.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.708994862Z"
+}, {
+  "domain" : "see.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.920969169Z"
+}, {
+  "domain" : "gdqp.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.921213460Z"
+}, {
+  "domain" : "gdtc.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.921257378Z"
+}, {
+  "domain" : "nxbbk.hust.edu.vn",
+  "document_count" : 1,
+  "page_count" : 1,
+  "last_crawled_at" : "2026-12-15T17:36:40.968947877Z"
+} ]

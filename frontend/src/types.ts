@@ -11,6 +11,7 @@ export interface SearchHit {
   doc_type?: string;
   subdomain?: string;
   category?: string;
+  introduction?: string;
 }
 
 export interface FacetBucket {

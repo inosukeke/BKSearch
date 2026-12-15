@@ -8,7 +8,8 @@ java-lucene/libs/*.jar
 java-lucene/libs/models/
 
 # Dữ liệu sinh ra khi chạy (crawl/index) — không đưa lên repo
-**/data/
+java-lucene/data/
+data/*.db
 **/downloads/
 **/crawls/
 **/logs/

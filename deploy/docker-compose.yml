@@ -3,6 +3,40 @@
 # Dùng cho DEV: đã TẮT security của OpenSearch (không TLS/auth) cho tiện.
 
 services:
+  backend:
+    build:
+      context: ..
+      dockerfile: java-lucene/Dockerfile
+    container_name: bksearch-backend
+    environment:
+      - OPENSEARCH_URL=http://opensearch:9200
+      - PG_URL=jdbc:postgresql://postgres:5432/${POSTGRES_DB:-bksearch}
+      - PG_USER=${POSTGRES_USER:-bksearch}
+      - PG_PASSWORD=${POSTGRES_PASSWORD:-bksearch_dev}
+      - DB_PATH=/app/db/hust.db
+      - BKSEARCH_DATA_DIR=/app/data
+      - DEDUP_COLLAPSE=${DEDUP_COLLAPSE:-1}
+      - QUERY_EXPAND_SYN=${QUERY_EXPAND_SYN:-1}
+    volumes:
+      - ../data:/app/data
+      - backend-db:/app/db
+    ports:
+      - "127.0.0.1:7070:7070"
+    depends_on:
+      opensearch:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "bash -c 'exec 3<>/dev/tcp/127.0.0.1/7070; printf \"GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
   opensearch:
     image: opensearchproject/opensearch:2.17.1
     container_name: bksearch-opensearch
@@ -143,6 +177,7 @@ services:
 volumes:
   opensearch-data:
   postgres-data:
+  backend-db:
   redis-data:
   embedding-models:
   prometheus-data:

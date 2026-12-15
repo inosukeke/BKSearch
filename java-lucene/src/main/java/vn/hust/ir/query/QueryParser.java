@@ -31,6 +31,7 @@ public class QueryParser {
     public static final String CONTENT_FIELD = "content_seg";
     /** Anchor text của liên kết đến (S3.1) — tín hiệu mô tả trang từ bên ngoài. Rỗng → vô hại. */
     public static final String ANCHOR_FIELD = "anchor_text_seg";
+    public static final String INTRODUCTION_FIELD = "introduction_seg";
     /** Title boost (Ôreka/Tađa ~4×). Env {@code TITLE_BOOST}, mặc định 4.0. */
     public static final double TITLE_BOOST = envDouble("TITLE_BOOST", 4.0);
     public static final double ANCHOR_BOOST = 1.5;
@@ -244,6 +245,7 @@ public class QueryParser {
         fields.add(TITLE_FIELD + "^" + formatBoost(TITLE_BOOST));
         fields.add(CONTENT_FIELD);
         fields.add(ANCHOR_FIELD + "^" + formatBoost(ANCHOR_BOOST));
+        fields.add(INTRODUCTION_FIELD + "^1.2");
         return mm;
     }
 

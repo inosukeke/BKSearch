@@ -152,6 +152,8 @@ public class Migrator {
         s.put("content", nz(d.content));
         s.put("title_seg", analyzer.segment(nz(d.title)));
         s.put("content_seg", analyzer.segment(nz(d.content)));
+        s.put("introduction", nz(d.introduction));
+        s.put("introduction_seg", analyzer.segment(nz(d.introduction)));
         s.put("doc_type", d.docType != null ? d.docType : "html");
         if (d.subdomain != null) s.put("subdomain", d.subdomain);
         // Nhóm near-duplicate (S3.2): mặc định mỗi doc tự thành nhóm (= url); lệnh `dedupe` sẽ
