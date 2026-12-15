@@ -3,6 +3,42 @@
 Dựng nền cho BKSearch: **OpenSearch** (tìm kiếm + k-NN), **OpenSearch Dashboards**,
 **PostgreSQL** (metadata), **Redis** (cache + hàng đợi).
 
+## Chỉ khởi động để tìm kiếm
+
+Dùng khi index OpenSearch đã có dữ liệu. Hướng dẫn này không crawl, migrate, chạy
+PageRank/dedup/classification hoặc sinh lại embedding.
+
+> Nếu ba index chưa tồn tại hoặc đang rỗng, chạy pipeline dữ liệu trước:
+> `cd java-lucene && java -jar target/hust-search.jar process-data --all http://localhost:9200 500`.
+
+```bash
+cd deploy
+docker compose up -d opensearch postgres dashboards
+
+# Terminal khác
+cd ../java-lucene
+.\mvnw.cmd -q -DskipTests package
+& "D:\Java\jdk26\bin\java.exe" -jar target/hust-search.jar serve-api 7070
+
+# Terminal khác
+cd ../frontend
+npm install
+npm run dev
+```
+
+Mở `http://localhost:5173`. Embedding/vector/rerank là tùy chọn:
+
+```bash
+cd deploy
+docker compose up -d embedding
+
+cd ../java-lucene
+$env:JAVA_HOME="D:\Java\jdk26"
+$env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+$env:EMBED_URL="http://localhost:8000"
+java -jar target/hust-search.jar serve-api 7070
+```
+
 ## Chạy
 ```bash
 cd deploy
@@ -41,9 +77,11 @@ docker exec -i bksearch-postgres psql -U bksearch -d bksearch < postgres/schema.
 upsert theo `url`, tách từ tiếng Việt khi ingest):
 ```bash
 cd ../java-lucene
-mvn -q -DskipTests package
-java -jar target/hust-search.jar migrate            # +Postgres
-java -jar target/hust-search.jar migrate --no-pg    # chỉ OpenSearch
+.\mvnw.cmd -q -DskipTests package
+java -jar target/hust-search.jar process-data http://localhost:9200 500
+# Chạy lại toàn bộ dữ liệu gốc:
+java -jar target/hust-search.jar process-data --all http://localhost:9200 500
+# Đặt EMBED_URL để sinh vector trong pipeline.
 ```
 > Chạy lại không nhân đôi (`_id = SHA-256(url)`). Kiểm chứng: `curl localhost:9200/documents/_count`
 > cho số không đổi giữa các lần chạy.
@@ -67,7 +105,7 @@ cd ../java-lucene && java -jar target/hust-search.jar serve-api 7070
 |---|---|
 | OpenSearch | 9200 |
 | Dashboards | 5601 |
-| PostgreSQL | 5432 |
+| PostgreSQL | 5433 |
 | Redis | 6379 |
 | Query Service | 7070 |
 | Prometheus (profile monitoring) | 9090 |

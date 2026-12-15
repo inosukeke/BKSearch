@@ -7,14 +7,16 @@ Bản viết lại toàn phần bằng Java. Kế hoạch chi tiết: [`KE_HOACH
 
 ## Biên dịch
 ```bash
-mvn compile              # biên dịch
-mvn package              # đóng gói fat-jar -> target/hust-search.jar
+./mvnw compile           # Linux/macOS
+.\mvnw.cmd compile       # Windows
+./mvnw package           # Linux/macOS; đóng gói fat-jar -> target/hust-search.jar
 ```
 
 ## Chạy
 ```bash
 # Qua Maven (dev)
-mvn -q exec:java -Dexec.args="initdb"
+.\mvnw.cmd -q exec:java -Dexec.args="initdb"  # Windows
+./mvnw -q exec:java -Dexec.args="initdb"       # Linux/macOS
 
 # Hoặc qua jar đã đóng gói
 java -jar target/hust-search.jar initdb

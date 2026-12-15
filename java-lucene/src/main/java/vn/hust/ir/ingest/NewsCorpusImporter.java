@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import vn.hust.ir.store.Db;
 import vn.hust.ir.store.Document;
+import vn.hust.ir.ingest.RawDocument;
 
 /**
  * Nhập bộ tin tức đã bóc sẵn (hust-news-v1) vào SQLite.
@@ -92,10 +93,9 @@ public class NewsCorpusImporter {
                 if (url.isBlank()) { skipped++; continue; }
                 String title = text(node, "title");
                 String content = text(node, "content");
-                Document doc = new Document(
-                        url, title, content, sha256(content),
-                        "html", hostOf(url), publishedAt(content), now);
-                switch (db.upsertDocument(doc)) {
+                RawDocument raw = new RawDocument(
+                        url, title, content, "html", hostOf(url), publishedAt(content));
+                switch (db.upsertRawDocument(raw)) {
                     case "new" -> inserted++;
                     case "updated" -> updated++;
                     default -> unchanged++;

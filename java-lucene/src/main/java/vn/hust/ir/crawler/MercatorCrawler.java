@@ -10,6 +10,7 @@ import java.util.function.Predicate;
 
 import vn.hust.ir.store.Db;
 import vn.hust.ir.store.Document;
+import vn.hust.ir.ingest.RawDocument;
 
 /**
  * Crawler đa luồng kiểu Mercator (S4.1).
@@ -156,12 +157,11 @@ public class MercatorCrawler {
                 // Vừa vượt — vẫn giữ trang đã tải (đã increment pages); không enqueue thêm.
             }
         }
-        Document d = new Document(url, page.title(),
-                page.content(), sha256(page.content()),
-                "html", host, page.publishedAt(), Instant.now().toString());
+        RawDocument raw = new RawDocument(
+                url, page.title(), page.content(), "html", host, page.publishedAt());
         try {
             synchronized (db) {
-                switch (db.upsertDocument(d)) {
+                switch (db.upsertRawDocument(raw)) {
                     case "new" -> st.created.incrementAndGet();
                     case "updated" -> st.updated.incrementAndGet();
                     default -> st.unchanged.incrementAndGet();
